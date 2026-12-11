@@ -4,16 +4,32 @@ name: Audit
 # Dependabot already opens PRs for vulnerable dependencies. Running
 # this on every PR mostly duplicated that signal for a billed minute.
 #
-# Two tiers, deliberately:
-# - Production dependencies are a hard gate at every severity. They
-#   ship to users; there is no acceptable known-vulnerable state.
-# - The full tree (including devDependencies) is reported at high+
-#   but does not fail the run. Dev-only advisories are frequently
-#   blocked on an upstream range (a transitive package whose parent
-#   pins the vulnerable major), and a permanently red weekly job
-#   trains everyone to ignore it. The report stays visible in the
-#   run log and Dependabot tracks the fix; when a fix becomes
-#   installable, take it in a normal change.
+# Three tiers, deliberately:
+# - Production dependencies are a hard gate at every severity.
+#   They ship to users; there is no acceptable known-vulnerable
+#   state. (That set is small — the framework itself lives in
+#   devDependencies and is bundled at build time — which is why
+#   it is not the only gate.)
+# - The full tree at high+ is also a hard gate, with named
+#   exceptions below. A report-only tier tracks nothing: nobody
+#   is paged by a green run, and Dependabot does not surface
+#   these. Exceptions are per-advisory (--ignore=<GHSA>), never
+#   per-package, so a new advisory in the same package still
+#   fails the run.
+# - The full tree at moderate is reported without failing, to
+#   keep the signal visible without training everyone to ignore
+#   a permanently red job over moderate dev-only findings.
+#
+# Current exceptions (revisit by 2027-01-15, sooner if the chain
+# changes): 21 high advisories in node-tar 7.5.24, reachable only
+# via the dev-only chain @sveltejs/adapter-vercel -> @vercel/nft
+# -> @mapbox/node-pre-gyp -> tar@^7.4.0. Every advisory is fixed
+# only in tar 8, which that range excludes, so no installable
+# fix exists today; tar never ships in the built app or the
+# Docker image (production tree is clean). Remove each --ignore
+# as soon as adapter-vercel's chain admits tar 8 — and if the
+# revisit date passes with the exceptions still needed, renew
+# them deliberately in a commit that says why, never silently.
 #
 # Every third-party action is pinned to a full commit SHA (version in
 # the trailing comment); Dependabot keeps the pins current.
@@ -65,6 +81,26 @@ jobs:
       - name: Audit production dependencies (hard gate, all severities)
         run: bun audit --production
 
-      - name: Audit full tree, high+ (report only — see header)
+      # Hard gate with the named tar exceptions from the header.
+      - name: Audit full tree, high+ (hard gate, named exceptions)
+        run: |
+          bun audit --audit-level=high \
+            --ignore=GHSA-25mm-r35j-6hgm --ignore=GHSA-wpwg-r92p-fjjh --ignore=GHSA-rgjp-p5j7-w36x \
+            --ignore=GHSA-qv2w-fc3h-pm27 --ignore=GHSA-mpg7-vg3p-wc3m --ignore=GHSA-mhqm-9wj8-w7r4 \
+            --ignore=GHSA-jmj2-9c5q-vw73 --ignore=GHSA-hqgx-p3r3-2cfg --ignore=GHSA-gvrf-jx37-rjv5 \
+            --ignore=GHSA-6wwr-g865-f46r --ignore=GHSA-4pf9-5fpx-xmr6 --ignore=GHSA-3wwj-8j6r-q339 \
+            --ignore=GHSA-98v3-7xjr-fg83 --ignore=GHSA-ffhw-4r4q-5cwv --ignore=GHSA-7c32-79xj-j3jp \
+            --ignore=GHSA-72fp-85cc-g945 --ignore=GHSA-xm6h-2993-3ch9 --ignore=GHSA-9hmx-4f52-v64x \
+            --ignore=GHSA-9239-v992-p74f --ignore=GHSA-5qxq-cgm8-6j7r --ignore=GHSA-343g-5v7x-x325
+
+      - name: Audit full tree, moderate+ (report only — see header)
         continue-on-error: true
-        run: bun audit --audit-level=high
+        run: |
+          bun audit --audit-level=moderate \
+            --ignore=GHSA-25mm-r35j-6hgm --ignore=GHSA-wpwg-r92p-fjjh --ignore=GHSA-rgjp-p5j7-w36x \
+            --ignore=GHSA-qv2w-fc3h-pm27 --ignore=GHSA-mpg7-vg3p-wc3m --ignore=GHSA-mhqm-9wj8-w7r4 \
+            --ignore=GHSA-jmj2-9c5q-vw73 --ignore=GHSA-hqgx-p3r3-2cfg --ignore=GHSA-gvrf-jx37-rjv5 \
+            --ignore=GHSA-6wwr-g865-f46r --ignore=GHSA-4pf9-5fpx-xmr6 --ignore=GHSA-3wwj-8j6r-q339 \
+            --ignore=GHSA-98v3-7xjr-fg83 --ignore=GHSA-ffhw-4r4q-5cwv --ignore=GHSA-7c32-79xj-j3jp \
+            --ignore=GHSA-72fp-85cc-g945 --ignore=GHSA-xm6h-2993-3ch9 --ignore=GHSA-9hmx-4f52-v64x \
+            --ignore=GHSA-9239-v992-p74f --ignore=GHSA-5qxq-cgm8-6j7r --ignore=GHSA-343g-5v7x-x325

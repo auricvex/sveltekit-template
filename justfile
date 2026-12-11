@@ -72,7 +72,7 @@ setup:
 dev *args:
     bun run dev {{args}}
 
-# Build for production (adapter-vercel output).
+# Build for production (ADAPTER=vercel default; ADAPTER=node for Docker).
 build:
     bun run build
 
@@ -114,9 +114,10 @@ test: test-unit e2e
 
 # Supply chain
 
-# Mirrors .github/workflows/audit.yml; see its header for why the
-# dev-tree report does not fail the recipe.
-# Audit dependencies: production hard gate, full tree reported.
+# Mirrors .github/workflows/audit.yml exactly, including the named
+# node-tar exceptions (dev-only adapter-vercel chain, revisit by
+# 2027-01-15); see the workflow header for the full reasoning.
+# Audit dependencies: production + full-tree high+ hard gates.
 audit:
     #!/usr/bin/env bash
     set -uo pipefail
@@ -124,17 +125,51 @@ audit:
     bun audit --production
     status=$?
     echo
-    echo "==> full tree, high+ (report only; Dependabot tracks fixes)"
-    bun audit --audit-level=high || true
+    echo "==> full tree, high+ (hard gate, named tar exceptions)"
+    bun audit --audit-level=high \
+        --ignore=GHSA-25mm-r35j-6hgm --ignore=GHSA-wpwg-r92p-fjjh --ignore=GHSA-rgjp-p5j7-w36x \
+        --ignore=GHSA-qv2w-fc3h-pm27 --ignore=GHSA-mpg7-vg3p-wc3m --ignore=GHSA-mhqm-9wj8-w7r4 \
+        --ignore=GHSA-jmj2-9c5q-vw73 --ignore=GHSA-hqgx-p3r3-2cfg --ignore=GHSA-gvrf-jx37-rjv5 \
+        --ignore=GHSA-6wwr-g865-f46r --ignore=GHSA-4pf9-5fpx-xmr6 --ignore=GHSA-3wwj-8j6r-q339 \
+        --ignore=GHSA-98v3-7xjr-fg83 --ignore=GHSA-ffhw-4r4q-5cwv --ignore=GHSA-7c32-79xj-j3jp \
+        --ignore=GHSA-72fp-85cc-g945 --ignore=GHSA-xm6h-2993-3ch9 --ignore=GHSA-9hmx-4f52-v64x \
+        --ignore=GHSA-9239-v992-p74f --ignore=GHSA-5qxq-cgm8-6j7r --ignore=GHSA-343g-5v7x-x325
+    [ $? -ne 0 ] && status=1
+    echo
+    echo "==> full tree, moderate+ (report only)"
+    bun audit --audit-level=moderate \
+        --ignore=GHSA-25mm-r35j-6hgm --ignore=GHSA-wpwg-r92p-fjjh --ignore=GHSA-rgjp-p5j7-w36x \
+        --ignore=GHSA-qv2w-fc3h-pm27 --ignore=GHSA-mpg7-vg3p-wc3m --ignore=GHSA-mhqm-9wj8-w7r4 \
+        --ignore=GHSA-jmj2-9c5q-vw73 --ignore=GHSA-hqgx-p3r3-2cfg --ignore=GHSA-gvrf-jx37-rjv5 \
+        --ignore=GHSA-6wwr-g865-f46r --ignore=GHSA-4pf9-5fpx-xmr6 --ignore=GHSA-3wwj-8j6r-q339 \
+        --ignore=GHSA-98v3-7xjr-fg83 --ignore=GHSA-ffhw-4r4q-5cwv --ignore=GHSA-7c32-79xj-j3jp \
+        --ignore=GHSA-72fp-85cc-g945 --ignore=GHSA-xm6h-2993-3ch9 --ignore=GHSA-9hmx-4f52-v64x \
+        --ignore=GHSA-9239-v992-p74f --ignore=GHSA-5qxq-cgm8-6j7r --ignore=GHSA-343g-5v7x-x325 || true
     exit $status
 
 # Check dependency licences against the allowlist (unknown fails).
 licenses:
     bun run licenses
 
+# Docker
+
+# Build the release image (adapter-node, non-root runtime).
+docker-build:
+    docker build -f docker/app/Dockerfile --target release -t sveltekit-template:local .
+
+# Run the release image on :3000 with stub data (API_STUB=true).
+# For a real backend: docker run -e API_BASE_URL=https://… instead.
+docker-run: docker-build
+    docker run --rm -p 3000:3000 -e API_STUB=true sveltekit-template:local
+
+# Dev stack in a container: bind-mounted source, stub data, :5173.
+compose-dev:
+    docker compose -f docker/app/dev.compose.yml up --build
+
 # Aggregates
 
-# Full verification gate: what CI runs (Quality job, then Test job).
+# Full verification gate: CI's Quality + Test jobs (Docker job is CI-only;
+# `just docker-build` covers it locally).
 ci: lint check licenses test-unit build e2e
 
 # Auto-fix everything fixable: eslint --fix, then formatting last.

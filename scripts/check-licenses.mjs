@@ -8,7 +8,13 @@
 // No dependencies of its own: it walks node_modules (including
 // nested copies and scoped packages) and reads each package.json.
 // Run after `bun install`; CI runs it in the Quality job.
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+//
+// Limitation, stated plainly: only installed packages are checked.
+// Platform-optional dependencies for other OS/CPU combinations are
+// not installed here and so are not seen; their licences are
+// covered only insofar as the same package's other-platform
+// variants share the licence, which is the norm but not verified.
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const ALLOWED = new Set([
@@ -28,10 +34,24 @@ const ALLOWED = new Set([
 	'OFL-1.1'
 ]);
 
+// SPDX exception identifiers this template accepts after WITH.
+// An exception relaxes a licence's terms, so a known one keeps the
+// base verdict — but an unrecognised identifier fails: it might
+// not be an exception at all, and guessing is how copyleft slips
+// through a parser.
+const ALLOWED_EXCEPTIONS = new Set([
+	'Classpath-exception-2.0',
+	'LLVM-exception',
+	'OpenJDK-assembly-exception-1.0',
+	'Bison-exception-2.2',
+	'Bootloader-exception',
+	'OCaml-LGPL-linking-exception'
+]);
+
 // Evaluate an SPDX expression against the allowlist: AND requires
 // every side allowed, OR requires one side allowed (the consumer
-// may choose that licence), WITH keeps the base licence verdict
-// (the exception only relaxes its terms). Unknown identifiers fail.
+// may choose that licence), WITH requires a known exception (see
+// above). Unknown identifiers fail.
 function expressionAllowed(expression) {
 	const tokens = expression.match(/\(|\)|[^\s()]+/g) ?? [];
 	let pos = 0;
@@ -46,7 +66,9 @@ function expressionAllowed(expression) {
 		if (token === undefined) return false;
 		const allowed = ALLOWED.has(token);
 		if (tokens[pos] === 'WITH') {
+			const exception = tokens[pos + 1];
 			pos += 2; // skip WITH and the exception identifier
+			return allowed && ALLOWED_EXCEPTIONS.has(exception);
 		}
 		return allowed;
 	}
@@ -79,6 +101,10 @@ function expressionAllowed(expression) {
 function licenceFromFile(packageDir) {
 	for (const name of readdirSync(packageDir)) {
 		if (!/^licen[cs]e/i.test(name)) continue;
+		// A directory named LICENSE* is not evidence of anything;
+		// skip it (the package then fails as undeclared) instead
+		// of crashing the whole check on a read error.
+		if (!statSync(join(packageDir, name)).isFile()) continue;
 		const head = readFileSync(join(packageDir, name), 'utf8').slice(0, 512);
 		if (/^MIT License\b/m.test(head) || /Permission is hereby granted, free of charge/.test(head)) {
 			return 'MIT (from LICENSE file)';
@@ -94,10 +120,15 @@ function declaredLicence(pkg, packageDir) {
 	if (typeof pkg.license === 'string') return pkg.license;
 	if (pkg.license && typeof pkg.license.type === 'string') return pkg.license.type;
 	if (Array.isArray(pkg.licenses)) {
+		// Legacy npm "licenses" array: historically ambiguous, and
+		// the safe reading is AND — every listed licence applies.
+		// (OR here would let one allowlisted entry whitewash a
+		// copyleft sibling.) A package that means OR can say so in
+		// the modern SPDX "license" string.
 		const types = pkg.licenses
 			.map((entry) => (typeof entry === 'string' ? entry : entry?.type))
 			.filter(Boolean);
-		if (types.length > 0) return `(${types.join(' OR ')})`;
+		if (types.length > 0) return `(${types.join(' AND ')})`;
 	}
 	return licenceFromFile(packageDir);
 }

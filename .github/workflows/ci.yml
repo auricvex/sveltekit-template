@@ -1,13 +1,13 @@
 name: CI
 
-# Two fuller jobs in parallel instead of one serial job or many tiny
+# Three fuller jobs in parallel instead of one serial job or many tiny
 # ones: GitHub bills per job rounded up to the minute, so splitting
 # every stage into its own job costs more quota than the compute it
 # uses, while one serial job makes every push wait for lint + check +
 # tests + build + e2e end to end. Quality (lint, typecheck, licences)
 # needs no browser; Test (unit + component, build, e2e) needs
-# Chromium. They share nothing, so they run side by side and the
-# wall-clock gate is the slower of the two.
+# Chromium; Docker builds the release image. They share nothing, so
+# they run side by side and the wall-clock gate is the slowest.
 #
 # Every third-party action is pinned to a full commit SHA (version in
 # the trailing comment); Dependabot's github-actions ecosystem keeps
@@ -56,8 +56,10 @@ jobs:
 
       # Cache the bun install cache (downloaded package tarballs), not
       # node_modules: bun install then relinks locally in seconds and
-      # never serves a stale tree. Only main saves the cache; PRs
-      # restore it read-only so they cannot evict it from the quota.
+      # never serves a stale tree. Quality restores only: Test saves
+      # the same key on main, and two jobs racing to save one key is
+      # a coin flip over whose cache survives. PRs restore read-only
+      # so they cannot evict the shared cache from the quota.
       - name: Restore bun install cache
         id: bun-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -71,13 +73,6 @@ jobs:
         # --frozen-lockfile fails loudly when bun.lock does not match
         # package.json, so a stale lockfile cannot reach the gate.
         run: bun install --frozen-lockfile
-
-      - name: Save bun install cache (main only)
-        if: github.ref == 'refs/heads/main' && steps.bun-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
 
       - name: Lint (prettier + eslint, warnings fatal)
         run: bun run lint
@@ -154,3 +149,27 @@ jobs:
 
       - name: End-to-end tests
         run: bun run test:e2e
+
+  docker:
+    name: Docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build release image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/app/Dockerfile
+          target: release
+          push: false
+          tags: sveltekit-template:ci
+          # Without this, the deps layer recooks from scratch on
+          # each run; the GHA layer cache makes it reusable until
+          # bun.lock changes. Release reuses the same scope.
+          cache-from: type=gha,scope=app
+          cache-to: type=gha,mode=max,scope=app

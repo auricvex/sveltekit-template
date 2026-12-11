@@ -1,15 +1,18 @@
 name: Release
 
-# A release is a GitHub Release with notes from CHANGELOG.md — no npm
-# publish (this is an app template, not a library), no container
-# image, no deployment. Deploying the app built from this template
-# is the consuming project's own pipeline.
+# A release is a GitHub Release with notes from CHANGELOG.md plus
+# the release container image on GHCR — no npm publish (this is an
+# app template, not a library) and no deployment. Deploying the
+# app built from this template is the consuming project's own
+# pipeline; the image is the artefact it can deploy.
 #
 # Cut a release by bumping "version" in package.json, renaming the
 # CHANGELOG "Unreleased" section to the version, then either pushing
 # a v<version> tag or dispatching this workflow with that version.
-# dry_run verifies everything (version match, tests, build, notes
-# extraction) and skips only the release creation.
+# dry_run verifies everything (version match, gate, build, notes
+# extraction) and skips only the image push and release creation.
+# Dispatching is main-only: a release cut from a side branch would
+# tag code that never passed through main's gate.
 #
 # Every third-party action is pinned to a full commit SHA (version in
 # the trailing comment); Dependabot keeps the pins current.
@@ -31,10 +34,12 @@ on:
       - 'v*'
 
 # The one workflow that writes: creating the release (and its tag,
-# when dispatched) needs contents: write. Everything else in this
-# repository runs read-only.
+# when dispatched) needs contents: write, pushing the image to
+# GHCR needs packages: write. Everything else in this repository
+# runs read-only.
 permissions:
   contents: write
+  packages: write
 
 # Never cancel a release halfway; queue behind a running one instead.
 concurrency:
@@ -47,6 +52,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: Require main for dispatched releases
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Release dispatch must run from main (got ${{ github.ref }}). Merge to main first, then dispatch."
+          exit 1
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install bun (pinned — local and CI must match)
@@ -117,11 +128,51 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: bunx playwright install-deps chromium
 
+      # The release gate is Quality + unit + build. E2E stays CI's
+      # job: it already ran on the exact commit being released
+      # (main, or the tagged commit), and re-running the slowest
+      # suite here only delays the release without new signal.
+      - name: Lint (prettier + eslint, warnings fatal)
+        run: bun run lint
+
+      - name: Check (svelte-check, strict)
+        run: bun run check
+
+      - name: Dependency licences (allowlist, unknown fails)
+        run: bun run licenses
+
       - name: Run unit & component tests
         run: bun run test:unit
 
       - name: Build
         run: bun run build
+
+      - name: Set up Docker Buildx
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.dry_run == false }}
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.dry_run == false }}
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Docker image
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.dry_run == false }}
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/app/Dockerfile
+          target: release
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}:${{ steps.release-version.outputs.tag }}
+            ghcr.io/${{ github.repository }}:latest
+          # Reuse the layer cache CI maintains (same scope).
+          cache-from: type=gha,scope=app
+          cache-to: type=gha,mode=max,scope=app
 
       - name: Extract changelog section
         env:
