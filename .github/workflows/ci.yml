@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Least privilege: CodeQL flags workflows without an explicit permissions block.
+permissions:
+  contents: read
+
+# Cancel superseded runs on the same ref.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install bun (pinned — local and CI must match)
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install dependencies
+        # --frozen-lockfile fails loudly when bun.lock does not match
+        # package.json, so a stale lockfile cannot reach the gate.
+        run: bun install --frozen-lockfile
+
+      - name: Install Playwright browser
+        # Chromium backs both test kinds: Vitest browser mode and e2e.
+        run: bunx playwright install --with-deps chromium
+
+      - name: Lint (prettier + eslint, warnings fatal)
+        run: bun run lint
+
+      - name: Check (svelte-check, strict)
+        run: bun run check
+
+      - name: Unit & component tests
+        run: bun run test:unit
+
+      - name: Build
+        run: bun run build
+
+      - name: End-to-end tests
+        run: bun run test:e2e

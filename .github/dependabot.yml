@@ -1,0 +1,13 @@
+version: 2
+updates:
+  # Dependabot's npm_and_yarn ecosystem cannot update bun.lock; the bun
+  # ecosystem must be used or every npm update run fails as misconfigured.
+  - package-ecosystem: bun
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

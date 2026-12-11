@@ -1,0 +1,22 @@
+{
+	"extends": "$app/tsconfig",
+	"compilerOptions": {
+		"rewriteRelativeImportExtensions": true,
+		"allowJs": true,
+		"checkJs": true,
+		"esModuleInterop": true,
+		"forceConsistentCasingInFileNames": true,
+		"resolveJsonModule": true,
+		"skipLibCheck": true,
+		"sourceMap": true,
+		"strict": true,
+		// An index read returns `T | undefined` — the type system points at the
+		// missing branch instead of handing out a crash.
+		"noUncheckedIndexedAccess": true,
+		"moduleResolution": "bundler"
+	},
+	// Path aliases are declared via the `imports` field in package.json
+	// (`#lib`); see https://svelte.dev/docs/kit/migrating-to-sveltekit-3
+	"include": ["src", "tests", "*"],
+	"exclude": ["src/service-worker"]
+}

@@ -1,0 +1,25 @@
+# lefthook — git hooks (installed by the postinstall script).
+#
+# The commit hook runs prettier and eslint on the staged files, in parallel;
+# the commit-msg hook enforces the conventional-commit format: one of feat,
+# fix, docs, style, refactor, perf, test, build, ci, chore, revert, with an
+# optional scope. Fix the files rather than bypassing a hook with
+# --no-verify.
+
+pre-commit:
+  parallel: true
+  commands:
+    prettier:
+      glob: '*.{js,ts,cjs,mjs,svelte,css,json,jsonc,md,yaml,yml,html}'
+      run: bunx prettier --check --ignore-unknown {staged_files}
+    eslint:
+      glob: '*.{js,ts,cjs,mjs,svelte}'
+      run: bunx eslint --max-warnings=0 {staged_files}
+
+commit-msg:
+  commands:
+    conventional-commit:
+      # Conventional prefix with optional scope, or merge/revert commits.
+      # (Block scalar: the regex contains ": ", which a plain scalar forbids.)
+      run: >-
+        grep -qE '^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([^)]+\))?!?: .+|^Merge |^Revert "' {1}
