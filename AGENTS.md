@@ -365,11 +365,13 @@ stay.
   fresh one, then push a `v<version>` tag or dispatch
   `release.yml` with the version (dispatch is main-only; the
   workflow fails otherwise). The workflow verifies the version
-  match, runs lint/check/licences/unit/build (e2e stays CI's
-  job — it already ran on the released commit), pushes the
-  release image to GHCR (`:v<version>` + `:latest`, reusing
-  CI's layer-cache scope), extracts the changelog section as
-  release notes, creates the GitHub Release, and then deploys
+  match, extracts the changelog section as release notes (a
+  missing or empty section fails the release before anything is
+  built or pushed — there is no generated-notes fallback), runs
+  lint/check/licences/unit/build (e2e stays CI's job — it
+  already ran on the released commit), pushes the release image
+  to GHCR (`:v<version>` + `:latest`, reusing CI's layer-cache
+  scope), creates the GitHub Release, and then deploys
   to Vercel production (`deploy-vercel` job, `needs: release`,
   `environment: production`, CLI pinned in the workflow, not a
   devDependency, post-deploy `/health` smoke check). Tag =

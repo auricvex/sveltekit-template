@@ -117,6 +117,29 @@ jobs:
             exit 1
           fi
 
+      # Release notes come from the changelog, and a missing or
+      # empty section is a release mistake, not a fallback: fail
+      # here, before anything is built or pushed, rather than
+      # shipping generated notes nobody wrote. Rename the
+      # "Unreleased" section to the version being released first.
+      - name: Extract changelog section
+        env:
+          RELEASE_VERSION: ${{ steps.release-version.outputs.version }}
+        run: |
+          awk -v ver="$RELEASE_VERSION" '
+            BEGIN { gsub(/\./, "\\.", ver) }
+            $0 ~ "^## \\[" ver "\\]" { found = 1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          if grep -q '[^[:space:]]' release-notes.md; then
+            echo "Release notes: CHANGELOG.md section for $RELEASE_VERSION"
+            cat release-notes.md
+          else
+            echo "::error::CHANGELOG.md has no non-empty [$RELEASE_VERSION] section. Rename the Unreleased section to [$RELEASE_VERSION] before releasing."
+            exit 1
+          fi
+
       - name: Restore bun install cache
         id: bun-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -198,23 +221,6 @@ jobs:
           # Reuse the layer cache CI maintains (same scope).
           cache-from: type=gha,scope=app
           cache-to: type=gha,mode=max,scope=app
-
-      - name: Extract changelog section
-        env:
-          RELEASE_VERSION: ${{ steps.release-version.outputs.version }}
-        run: |
-          awk -v ver="$RELEASE_VERSION" '
-            BEGIN { gsub(/\./, "\\.", ver) }
-            $0 ~ "^## \\[" ver "\\]" { found = 1; next }
-            found && /^## \[/ { exit }
-            found { print }
-          ' CHANGELOG.md > release-notes.md
-          if [ -s release-notes.md ]; then
-            echo "Release notes: CHANGELOG.md section for $RELEASE_VERSION"
-            cat release-notes.md
-          else
-            echo "::warning::No CHANGELOG.md section for $RELEASE_VERSION; using generated notes only"
-          fi
 
       - name: Create GitHub Release
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.dry_run == false }}

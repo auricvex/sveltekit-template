@@ -103,6 +103,13 @@ How to use this file:
 
 ### Changed
 
+- Release workflow: the changelog section for the version being
+  released is now extracted up front and a missing or empty
+  section fails the release before anything is built or pushed,
+  instead of warning after the image push and falling back to
+  generated notes. Rename `Unreleased` to the version first, as
+  the README already described.
+
 - Weekly audit is now a hard gate on the full tree at high+
   severity, not report-only, with 21 named per-advisory
   exceptions for node-tar (dev-only adapter-vercel chain, fix

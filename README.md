@@ -217,10 +217,13 @@ Bump `version` in `package.json`, rename the `Unreleased` section
 in `CHANGELOG.md` to the version, then push a `v<version>` tag or
 dispatch the Release workflow with that version (dispatch is
 main-only). Tag = release = deploy: it verifies the version
-match, runs the gate (lint, check, licences, unit tests, build —
-e2e already ran in CI on the released commit), pushes the
-release image to GHCR, creates a GitHub Release with the
-changelog section as notes, and deploys to Vercel production,
+match, extracts the changelog section as release notes (a
+missing or empty section fails the release before anything is
+built or pushed — rename `Unreleased` first), runs the gate
+(lint, check, licences, unit tests, build — e2e already ran in
+CI on the released commit), pushes the release image to GHCR,
+creates a GitHub Release with those notes, and deploys to
+Vercel production,
 smoke-checking the deployment's `/health` afterwards. A pushed
 tag must point at a commit contained in `main`, or the release
 fails. `dry_run` verifies the version, gate, build, and notes
