@@ -1,11 +1,38 @@
 name: CI
 
+# Two fuller jobs in parallel instead of one serial job or many tiny
+# ones: GitHub bills per job rounded up to the minute, so splitting
+# every stage into its own job costs more quota than the compute it
+# uses, while one serial job makes every push wait for lint + check +
+# tests + build + e2e end to end. Quality (lint, typecheck, licences)
+# needs no browser; Test (unit + component, build, e2e) needs
+# Chromium. They share nothing, so they run side by side and the
+# wall-clock gate is the slower of the two.
+#
+# Every third-party action is pinned to a full commit SHA (version in
+# the trailing comment); Dependabot's github-actions ecosystem keeps
+# the pins current. A tag can be moved under you; a SHA cannot.
+
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '*.md'
+      - '**/*.md'
+      - 'LICENSE*'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/PULL_REQUEST_TEMPLATE.md'
   pull_request:
+    branches: [main]
+    paths-ignore:
+      - '*.md'
+      - '**/*.md'
+      - 'LICENSE*'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/PULL_REQUEST_TEMPLATE.md'
 
-# Least privilege: CodeQL flags workflows without an explicit permissions block.
+# Least privilege: CodeQL flags workflows without an explicit
+# permissions block, and nothing here writes to the repository.
 permissions:
   contents: read
 
@@ -15,31 +42,109 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
+  quality:
+    name: Quality
     runs-on: ubuntu-latest
-
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install bun (pinned — local and CI must match)
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
+
+      # Cache the bun install cache (downloaded package tarballs), not
+      # node_modules: bun install then relinks locally in seconds and
+      # never serves a stale tree. Only main saves the cache; PRs
+      # restore it read-only so they cannot evict it from the quota.
+      - name: Restore bun install cache
+        id: bun-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
 
       - name: Install dependencies
         # --frozen-lockfile fails loudly when bun.lock does not match
         # package.json, so a stale lockfile cannot reach the gate.
         run: bun install --frozen-lockfile
 
-      - name: Install Playwright browser
-        # Chromium backs both test kinds: Vitest browser mode and e2e.
-        run: bunx playwright install --with-deps chromium
+      - name: Save bun install cache (main only)
+        if: github.ref == 'refs/heads/main' && steps.bun-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
 
       - name: Lint (prettier + eslint, warnings fatal)
         run: bun run lint
 
       - name: Check (svelte-check, strict)
         run: bun run check
+
+      - name: Dependency licences (allowlist, unknown fails)
+        run: bun run licenses
+
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install bun (pinned — local and CI must match)
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+
+      - name: Restore bun install cache
+        id: bun-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Save bun install cache (main only)
+        if: github.ref == 'refs/heads/main' && steps.bun-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+
+      # Chromium backs both test kinds (Vitest browser mode and e2e)
+      # and is the slowest download in the pipeline. Cache the
+      # browser binaries keyed on the lockfile (which pins the
+      # Playwright version); system libraries cannot be cached, so
+      # install-deps still runs on a hit — apt only, no download.
+      - name: Restore Playwright browsers
+        id: playwright-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+
+      - name: Install Playwright Chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: bunx playwright install --with-deps chromium
+
+      - name: Install Playwright system dependencies (cache hit)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: bunx playwright install-deps chromium
+
+      - name: Save Playwright browsers (main only)
+        if: github.ref == 'refs/heads/main' && steps.playwright-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('bun.lock') }}
 
       - name: Unit & component tests
         run: bun run test:unit

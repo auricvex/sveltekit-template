@@ -1,0 +1,70 @@
+name: Audit
+
+# Weekly only: advisories appear over time, not per commit, and
+# Dependabot already opens PRs for vulnerable dependencies. Running
+# this on every PR mostly duplicated that signal for a billed minute.
+#
+# Two tiers, deliberately:
+# - Production dependencies are a hard gate at every severity. They
+#   ship to users; there is no acceptable known-vulnerable state.
+# - The full tree (including devDependencies) is reported at high+
+#   but does not fail the run. Dev-only advisories are frequently
+#   blocked on an upstream range (a transitive package whose parent
+#   pins the vulnerable major), and a permanently red weekly job
+#   trains everyone to ignore it. The report stays visible in the
+#   run log and Dependabot tracks the fix; when a fix becomes
+#   installable, take it in a normal change.
+#
+# Every third-party action is pinned to a full commit SHA (version in
+# the trailing comment); Dependabot keeps the pins current.
+
+on:
+  schedule:
+    - cron: '0 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install bun (pinned — local and CI must match)
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+
+      - name: Restore bun install cache
+        id: bun-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Save bun install cache (main only)
+        if: github.ref == 'refs/heads/main' && steps.bun-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+
+      - name: Audit production dependencies (hard gate, all severities)
+        run: bun audit --production
+
+      - name: Audit full tree, high+ (report only — see header)
+        continue-on-error: true
+        run: bun audit --audit-level=high

@@ -6,7 +6,19 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: deps
+      include: scope
+    groups:
+      # Minor and patch updates arrive as one grouped PR: individually
+      # they are dozens of one-line PRs a week, each burning a full CI
+      # run to review. Majors stay individual — they need a human
+      # reading the changelog, not a rubber stamp.
+      minor-and-patch:
+        update-types:
+          - minor
+          - patch
     ignore:
       # TypeScript majors break the toolchain (svelte-check /
       # typescript-eslint lag behind; the TS 7 bump arrived with red
@@ -14,7 +26,18 @@ updates:
       # toolchain supports them — not as a drive-by Dependabot PR.
       - dependency-name: typescript
         update-types: ['version-update:semver-major']
+
+  # Keeps the SHA-pinned actions in .github/workflows current.
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      minor-and-patch:
+        update-types:
+          - minor
+          - patch

@@ -1,0 +1,150 @@
+name: Release
+
+# A release is a GitHub Release with notes from CHANGELOG.md — no npm
+# publish (this is an app template, not a library), no container
+# image, no deployment. Deploying the app built from this template
+# is the consuming project's own pipeline.
+#
+# Cut a release by bumping "version" in package.json, renaming the
+# CHANGELOG "Unreleased" section to the version, then either pushing
+# a v<version> tag or dispatching this workflow with that version.
+# dry_run verifies everything (version match, tests, build, notes
+# extraction) and skips only the release creation.
+#
+# Every third-party action is pinned to a full commit SHA (version in
+# the trailing comment); Dependabot keeps the pins current.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release (e.g. 0.2.0)'
+        required: true
+        type: string
+      dry_run:
+        description: 'Dry run (skip release creation)'
+        required: false
+        type: boolean
+        default: false
+  push:
+    tags:
+      - 'v*'
+
+# The one workflow that writes: creating the release (and its tag,
+# when dispatched) needs contents: write. Everything else in this
+# repository runs read-only.
+permissions:
+  contents: write
+
+# Never cancel a release halfway; queue behind a running one instead.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install bun (pinned — local and CI must match)
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+
+      - name: Determine release version
+        id: release-version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            VERSION="$INPUT_VERSION"
+            TAG="v${VERSION}"
+          else
+            TAG="$REF_NAME"
+            VERSION="${TAG#v}"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Verify version matches package.json
+        env:
+          RELEASE_VERSION: ${{ steps.release-version.outputs.version }}
+        run: |
+          PKG_VERSION=$(bun -e 'console.log(JSON.parse(await Bun.file("package.json").text()).version)')
+          if [ "$PKG_VERSION" != "$RELEASE_VERSION" ]; then
+            echo "::error::Version mismatch: package.json has $PKG_VERSION but release is $RELEASE_VERSION"
+            exit 1
+          fi
+
+      - name: Restore bun install cache
+        id: bun-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Save bun install cache (main only)
+        if: github.ref == 'refs/heads/main' && steps.bun-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+
+      # Unit tests include browser-component specs, so Chromium is
+      # required here too; reuse the cache CI maintains.
+      - name: Restore Playwright browsers
+        id: playwright-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+
+      - name: Install Playwright Chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: bunx playwright install --with-deps chromium
+
+      - name: Install Playwright system dependencies (cache hit)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: bunx playwright install-deps chromium
+
+      - name: Run unit & component tests
+        run: bun run test:unit
+
+      - name: Build
+        run: bun run build
+
+      - name: Extract changelog section
+        env:
+          RELEASE_VERSION: ${{ steps.release-version.outputs.version }}
+        run: |
+          awk -v ver="$RELEASE_VERSION" '
+            BEGIN { gsub(/\./, "\\.", ver) }
+            $0 ~ "^## \\[" ver "\\]" { found = 1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          if [ -s release-notes.md ]; then
+            echo "Release notes: CHANGELOG.md section for $RELEASE_VERSION"
+            cat release-notes.md
+          else
+            echo "::warning::No CHANGELOG.md section for $RELEASE_VERSION; using generated notes only"
+          fi
+
+      - name: Create GitHub Release
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.dry_run == false }}
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        with:
+          tag_name: ${{ steps.release-version.outputs.tag }}
+          name: ${{ steps.release-version.outputs.tag }}
+          body_path: release-notes.md
+          generate_release_notes: true
