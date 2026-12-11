@@ -60,10 +60,11 @@ How to use this file:
 - Baseline security headers on every response and a
   Content-Security-Policy (`default-src 'self'`) via SvelteKit.
 - Repository security features: private vulnerability reporting,
-  secret-scanning validity checks and non-provider patterns,
   SHA-pinned actions required, fork PR approval for all external
   contributors, and `main` protected against force-push and
-  deletion (direct pushes still allowed).
+  deletion (direct pushes still allowed). Secret-scanning validity
+  checks and non-provider patterns require an organisation plan
+  with Secret Protection and stay off on a user-owned repository.
 
 ### Changed
 
