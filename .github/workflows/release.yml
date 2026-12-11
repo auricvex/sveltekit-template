@@ -1,18 +1,23 @@
 name: Release
 
-# A release is a GitHub Release with notes from CHANGELOG.md plus
-# the release container image on GHCR — no npm publish (this is an
-# app template, not a library) and no deployment. Deploying the
-# app built from this template is the consuming project's own
-# pipeline; the image is the artefact it can deploy.
+# A release is a GitHub Release with notes from CHANGELOG.md, the
+# release container image on GHCR, and — when the Vercel secrets
+# are configured — a Vercel production deployment (the
+# deploy-vercel job below): tag = release = deploy. No npm
+# publish (this is an app template, not a library). Without the
+# Vercel secrets the deploy job skips with a loud warning, so the
+# template's own releases stay green; partially configured
+# secrets fail, because that is a mistake, not an opt-out. See
+# README "Releasing" for the consumer setup.
 #
 # Cut a release by bumping "version" in package.json, renaming the
 # CHANGELOG "Unreleased" section to the version, then either pushing
 # a v<version> tag or dispatching this workflow with that version.
 # dry_run verifies the version match, gate, build, and notes
 # extraction, and skips Buildx setup, GHCR login, the image push,
-# and release creation — so it does NOT prove the image builds;
-# CI's Docker job covers that on every code change. Dispatching
+# release creation, and the whole deploy-vercel job — so it does
+# NOT prove the image builds or the deploy works; CI's Docker
+# job covers the image on every code change. Dispatching
 # is main-only, and a pushed tag must point at a commit contained
 # in main (checked below): a release cut from a side branch would
 # ship code that never passed through main's gate.
@@ -219,3 +224,110 @@ jobs:
           name: ${{ steps.release-version.outputs.tag }}
           body_path: release-notes.md
           generate_release_notes: true
+
+  # Tag = release = deploy: after the GitHub Release and GHCR
+  # image, deploy the same commit to Vercel production. Skipped
+  # entirely on dry_run (job-level if, so the production
+  # environment is not even referenced). Without Vercel secrets
+  # the job warns and succeeds — the template itself has no
+  # Vercel project — but partial configuration fails loudly.
+  deploy-vercel:
+    name: Deploy (Vercel production)
+    needs: release
+    if: github.event_name != 'workflow_dispatch' || inputs.dry_run == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Read-only: the deploy writes to Vercel, never to this repo.
+    permissions:
+      contents: read
+    # Secrets may be scoped to this environment instead of the
+    # repository; consumers may add protection rules (e.g.
+    # required reviewers) here without touching the workflow.
+    environment: production
+    # Never cancel a deployment halfway.
+    concurrency:
+      group: deploy-vercel
+      cancel-in-progress: false
+    env:
+      # Official Vercel CLI, exact pin (not a devDependency: it
+      # would bloat the template and enter the licence/audit
+      # gates). Bump deliberately; check the registry first.
+      VERCEL_CLI_VERSION: '69.0.0'
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      # Never echo secret values; only which names are missing.
+      - name: Check Vercel configuration
+        id: vercel-config
+        run: |
+          missing=""
+          [ -z "$VERCEL_TOKEN" ] && missing="$missing VERCEL_TOKEN"
+          [ -z "$VERCEL_ORG_ID" ] && missing="$missing VERCEL_ORG_ID"
+          [ -z "$VERCEL_PROJECT_ID" ] && missing="$missing VERCEL_PROJECT_ID"
+          if [ -z "$missing" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          elif [ "$missing" = " VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Vercel deploy skipped: secrets not configured (VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID). See README Releasing."
+            echo "### Vercel deploy skipped: secrets not configured" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::error::Vercel deploy partially configured; missing secret(s):$missing. Set all three or none."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.vercel-config.outputs.configured == 'true'
+
+      # Bun builds the app (the Vercel project's build command is
+      # `bun run build`); the Vercel CLI itself is a Node program
+      # installed pinned via npm, its official path.
+      - name: Install bun (pinned — local and CI must match)
+        if: steps.vercel-config.outputs.configured == 'true'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+
+      - name: Install Vercel CLI (pinned)
+        if: steps.vercel-config.outputs.configured == 'true'
+        run: npm install --global "vercel@${VERCEL_CLI_VERSION}"
+
+      - name: Pull production project settings and env
+        if: steps.vercel-config.outputs.configured == 'true'
+        run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+
+      - name: Build for production
+        if: steps.vercel-config.outputs.configured == 'true'
+        run: vercel build --prod --token="$VERCEL_TOKEN"
+
+      - name: Deploy the prebuilt output to production
+        id: deploy
+        if: steps.vercel-config.outputs.configured == 'true'
+        run: |
+          url=$(vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN" | tail -n 1)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Deployed: $url"
+          {
+            echo "### Vercel production deployment"
+            echo ""
+            echo "$url"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # A green deploy that serves errors is not a deploy: probe
+      # the deployment's own /health until it answers ok.
+      - name: Post-deploy smoke check
+        if: steps.vercel-config.outputs.configured == 'true'
+        env:
+          DEPLOY_URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          for attempt in $(seq 1 18); do
+            code=$(curl -s -o /tmp/health.json -w '%{http_code}' -m 15 "${DEPLOY_URL}/health" || echo 000)
+            echo "attempt ${attempt}: HTTP ${code}"
+            if [ "$code" = "200" ] && grep -q '"status":"ok"' /tmp/health.json; then
+              echo "Smoke check passed: /health serves 200 ok."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Post-deploy smoke check failed: ${DEPLOY_URL}/health did not return 200 ok. The deploy may need rollback."
+          exit 1

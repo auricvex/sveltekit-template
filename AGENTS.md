@@ -318,9 +318,10 @@ stay.
   under you; a SHA cannot. Never add a workflow step with a
   floating tag.
 - Workflow permissions are read-only (`contents: read`) except
-  `release.yml`, which needs `contents: write` (release) and
-  `packages: write` (GHCR image) — and nothing else in the
-  repository writes. `allowed_actions` is deliberately left
+  the `release` job in `release.yml`, which needs
+  `contents: write` (release) and `packages: write` (GHCR
+  image); its `deploy-vercel` job is read-only again, and
+  nothing else in the repository writes. `allowed_actions` is deliberately left
   unrestricted: SHA pinning is already enforced repository-wide,
   and an allowlist risks breaking setup actions for no added
   guarantee.
@@ -363,16 +364,27 @@ stay.
   job — it already ran on the released commit), pushes the
   release image to GHCR (`:v<version>` + `:latest`, reusing
   CI's layer-cache scope), extracts the changelog section as
-  release notes, and creates the GitHub Release. `dry_run`
-  verifies the version match, gate, build, and notes extraction
-  and pushes/creates nothing — it skips Buildx, GHCR login, and
-  the image push, so it does not prove the image builds; CI's
-  Docker job covers that. A pushed `v*` tag must point at a
-  commit contained in `main` (the workflow checks ancestry and
-  fails otherwise), same rule as main-only dispatch. No npm
-  publish, no deployment: this is an app template, and
-  deploying the app built from it is the consuming project's
-  own pipeline.
+  release notes, creates the GitHub Release, and then deploys
+  to Vercel production (`deploy-vercel` job, `needs: release`,
+  `environment: production`, CLI pinned in the workflow, not a
+  devDependency, post-deploy `/health` smoke check). Tag =
+  release = deploy. The deploy is config-gated: no
+  `VERCEL_TOKEN`/`VERCEL_ORG_ID`/`VERCEL_PROJECT_ID` secrets →
+  skip with a warning (the template has no Vercel project);
+  some but not all → fail. Never make the skip silent or the
+  partial case pass. Consumers keep the Vercel project free
+  of any Git auto-deploy link so the tag is the only trigger,
+  and set `API_BASE_URL` in Vercel (production fail-fast).
+  `vercel.json` pins region `sin1`; consumers change it.
+  `dry_run` verifies the version match, gate, build, and notes
+  extraction and pushes/creates/deploys nothing — it skips
+  Buildx, GHCR login, the image push, and the whole deploy
+  job, so it proves neither the image build (CI's Docker job
+  covers that) nor the deploy (unverified live in the
+  template; first consumer release is its first real run). A
+  pushed `v*` tag must point at a commit contained in `main`
+  (the workflow checks ancestry and fails otherwise), same
+  rule as main-only dispatch. No npm publish.
 - **Docker** (`docker/app/`, one folder per deployable): dev
   target + compose for local development (bind mount, named
   volumes shadowing `node_modules`/`.svelte-kit`, stub data),

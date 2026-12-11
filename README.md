@@ -19,7 +19,8 @@ bring your own backend and identity, the template stays frontend-only.
 - ESLint + Prettier, warnings fatal; lefthook pre-commit hooks
 - `just` as the single task entry point (see the justfile)
 - Docker: dev compose stack and a non-root release image
-  (`docker/app/`), built in CI and pushed to GHCR on release
+  (`docker/app/`), built in CI and pushed to GHCR on release;
+  releases also deploy to Vercel production when configured
 - CI in three parallel jobs (Quality, Test, Docker) with
   main-only caches, SHA-pinned actions, a weekly dependency
   audit, and a licence allowlist gate over the whole tree
@@ -205,16 +206,50 @@ compose project name are yours to update.
 Bump `version` in `package.json`, rename the `Unreleased` section
 in `CHANGELOG.md` to the version, then push a `v<version>` tag or
 dispatch the Release workflow with that version (dispatch is
-main-only). It verifies the version match, runs the gate (lint,
-check, licences, unit tests, build — e2e already ran in CI on the
-released commit), pushes the release image to GHCR, and creates a
-GitHub Release with the changelog section as notes (`dry_run`
-verifies the version, gate, build, and notes extraction without
-pushing or creating anything; it does not build the image — CI's
-Docker job covers that). A pushed tag must point at a commit
-contained in `main`, or the release fails. No npm publish
-and no deployment — deploying the app built from this template
-is your project's own pipeline.
+main-only). Tag = release = deploy: it verifies the version
+match, runs the gate (lint, check, licences, unit tests, build —
+e2e already ran in CI on the released commit), pushes the
+release image to GHCR, creates a GitHub Release with the
+changelog section as notes, and deploys to Vercel production,
+smoke-checking the deployment's `/health` afterwards. A pushed
+tag must point at a commit contained in `main`, or the release
+fails. `dry_run` verifies the version, gate, build, and notes
+extraction and skips the image push, release creation, and the
+deploy job entirely; it does not prove the image builds or the
+deploy works. No npm publish.
+
+The Vercel deploy runs only when configured. With none of the
+secrets set it skips with a warning (the template itself has no
+Vercel project, so its releases stay green); with only some set
+it fails — partial configuration is a mistake, not an opt-out.
+To enable it in your project:
+
+1. Create the Vercel project (framework preset SvelteKit;
+   install command `bun install --frozen-lockfile`, build
+   command `bun run build`). `vercel.json` pins the function
+   region to `sin1` — change it to yours.
+2. Set the runtime environment variables in Vercel, above all
+   `API_BASE_URL` (or `API_STUB=true`): production startup
+   fails fast with neither, by design.
+3. Do not connect the Git repository in Vercel (or disconnect
+   it: Project → Settings → Git → Disconnect), so pushes
+   never deploy and the tag is the only deploy trigger.
+4. Add three secrets, repository-level or scoped to the
+   `production` GitHub environment (which the deploy job
+   uses; add protection rules there if you want an approval
+   gate): `VERCEL_TOKEN` (a Vercel access token, scoped to
+   your team, with an expiry you rotate), `VERCEL_ORG_ID`,
+   and `VERCEL_PROJECT_ID` (identifiers from the project's
+   `.vercel/project.json` after `vercel link`, or the Vercel
+   dashboard — stored as secrets for one setup path, though
+   they are not themselves sensitive).
+
+The deploy job uses the official Vercel CLI pinned in the
+workflow (`pull` → `build --prod` → `deploy --prebuilt --prod`),
+puts the deployment URL in the job summary, and fails if
+`/health` does not answer ok. Note the live deploy path is
+unverified in the template itself — it has no Vercel project
+or secrets; your first tagged release is its first real run.
 
 ## Observability
 
