@@ -8,8 +8,9 @@
 #   newer bun is usable but never silently different from CI.
 # - The gate is lint (prettier + eslint, warnings fatal), svelte-check,
 #   dependency licences, unit + browser-component tests, build, and
-#   Playwright e2e. `just ci` runs exactly what CI runs, in CI's two
-#   job groupings; nothing is "done" until it is green.
+#   Playwright e2e. `just ci` runs the Quality + Test groupings
+#   locally (CI's Docker job is covered by `just docker-build`);
+#   nothing is "done" until it is green.
 # - Formatting is prettier with tabs (prettier.config.js). `just fmt`
 #   writes, `just lint` verifies; eslint rules are never disabled to
 #   make an error go away.

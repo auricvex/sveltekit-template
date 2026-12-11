@@ -38,7 +38,18 @@ How to use this file:
   is deliberately not declared in `src/env.ts`. Vercel/serverless
   behaviour is unverified upstream and in the template;
   adapter-node is the verified shape.
-
+- `.gitattributes` pinning LF line endings (`* text=auto eol=lf`),
+  a CI badge and Contributing/Security pointers in the README, and
+  a licence line in CONTRIBUTING — standards synced from the
+  maintainer's other templates. Docs corrected where they had
+  drifted from the repository: CONTRIBUTING and the justfile
+  header now describe CI's three jobs and the audit tiers as they
+  are, AGENTS.md lists the `docker` Dependabot ecosystem and the
+  dispatch-inputs-are-not-secret rule, and the rename docs cover
+  every identity field `scripts/rename.sh` deliberately leaves
+  alone (author, commit-author rule, CoC/SECURITY contact email,
+  licence copyright) plus the justfile/compose names it does
+  rewrite.
 - Vercel production deploy on release: tag = release = deploy.
   The release workflow's `deploy-vercel` job runs the pinned
   official Vercel CLI (`pull` → `build --prod` → `deploy
@@ -141,6 +152,13 @@ How to use this file:
   `tailwind-variants` stays `^4.1.0`. TypeScript stays on
   6.0.3: 7.0.2 is blocked by the toolchain (see AGENTS.md
   §3), so the major waits for TypeScript 7.1.
+- Release workflow: the changelog section for the version being
+  released is now extracted up front and a missing or empty
+  section fails the release before anything is built or pushed,
+  instead of warning after the image push and falling back to
+  generated notes. Rename `Unreleased` to the version first, as
+  the README already described.
+
 - Weekly audit is now a hard gate on the full tree at high+
   severity, not report-only, with no exceptions: the node-tar
   advisories in the dev-only adapter-vercel chain are fixed by

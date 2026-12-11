@@ -1,5 +1,7 @@
 # sveltekit-template
 
+[![CI](https://github.com/auricvex/sveltekit-template/actions/workflows/ci.yml/badge.svg)](https://github.com/auricvex/sveltekit-template/actions/workflows/ci.yml)
+
 An opinionated SvelteKit dashboard template: a sidebar shell, a typed
 server-side API boundary, one deletable example feature, and a strict
 verification gate — so a new dashboard starts from working conventions
@@ -43,9 +45,11 @@ just dev
 
 The rename script derives the current name from `package.json`, so
 it can be re-run later. It does not rewrite identity: the `author`
-field in `package.json` and the commit-author rule in `AGENTS.md`
-name the template author — edit those to your own name and email if
-you are not them.
+field in `package.json`, the commit-author rule in `AGENTS.md`, the
+contact email in `CODE_OF_CONDUCT.md` and `SECURITY.md`, and the
+copyright holder in `LICENSE-MIT` / `LICENSE-APACHE` name the
+template author — edit those to your own name and email if you are
+not them.
 
 Clear the seeded entries under `Unreleased` in `CHANGELOG.md` — they
 describe the template, not your project.
@@ -70,6 +74,11 @@ just ci        # the full gate, in CI's job groupings
 just docker-build # release image (adapter-node)
 just docker-run   # run it on :3000 with stub data
 just compose-dev  # dev stack in a container on :5173
+just preview      # preview the production build locally
+just test         # test-unit, then e2e
+just fix          # eslint --fix, then formatting last
+just clean        # remove build artifacts and test output
+just info         # toolchain versions against the pins
 ```
 
 The definition of done is the full gate, green: `just ci`. CI runs
@@ -205,8 +214,9 @@ The release image needs `API_BASE_URL` at runtime — or
 neither. CI builds the image on every code change; releases push
 it to `ghcr.io/<owner>/<repo>:v<version>` and `:latest`. After
 renaming the project, the image name follows the repository
-automatically; the local tags in the justfile recipes and the
-compose project name are yours to update.
+automatically, and `scripts/rename.sh` rewrites the local tags in
+the justfile recipes and the compose project name with everything
+else.
 
 ## Releasing
 
@@ -214,10 +224,13 @@ Bump `version` in `package.json`, rename the `Unreleased` section
 in `CHANGELOG.md` to the version, then push a `v<version>` tag or
 dispatch the Release workflow with that version (dispatch is
 main-only). Tag = release = deploy: it verifies the version
-match, runs the gate (lint, check, licences, unit tests, build —
-e2e already ran in CI on the released commit), pushes the
-release image to GHCR, creates a GitHub Release with the
-changelog section as notes, and deploys to Vercel production,
+match, extracts the changelog section as release notes (a
+missing or empty section fails the release before anything is
+built or pushed — rename `Unreleased` first), runs the gate
+(lint, check, licences, unit tests, build — e2e already ran in
+CI on the released commit), pushes the release image to GHCR,
+creates a GitHub Release with those notes, and deploys to
+Vercel production,
 smoke-checking the deployment's `/health` afterwards. A pushed
 tag must point at a commit contained in `main`, or the release
 fails. `dry_run` verifies the version, gate, build, and notes
@@ -385,6 +398,18 @@ own Vercel deployment before relying on it, and set the
 The Docker/adapter-node path is the verified shape. See
 [docs/observability.md](docs/observability.md) for the short
 version and pointers.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and
+[AGENTS.md](AGENTS.md) for the binding rules; please read the
+[Code of Conduct](CODE_OF_CONDUCT.md) before contributing. Notable
+changes are recorded in [CHANGELOG.md](CHANGELOG.md).
+
+## Security
+
+See [SECURITY.md](SECURITY.md). Do not open a public issue for a
+vulnerability; use private vulnerability reporting or email.
 
 ## License
 

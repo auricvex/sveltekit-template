@@ -13,7 +13,8 @@ If you discover a security vulnerability, please report it responsibly.
 **Do not open a public issue.**
 
 Use GitHub's private vulnerability reporting: go to the repository's
-**Security** tab and choose **Report a vulnerability**. Alternatively,
+**Security** tab and choose **Report a vulnerability**. Do not
+include secrets or credentials in a report. Alternatively,
 email **auricvex@gmail.com** with:
 
 - A description of the vulnerability
