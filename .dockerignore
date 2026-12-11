@@ -1,0 +1,37 @@
+# Build context exclusions for every docker/<name>/Dockerfile (they
+# all build from the repository root as context). Mirrors
+# .gitignore: build artifacts are huge and platform-specific to
+# the host, so they must never enter an image layer — the deps
+# stage's node_modules in particular must survive `COPY . .`.
+
+# Dependencies and framework output (rebuilt inside the image)
+node_modules
+/.svelte-kit
+/build
+/.vercel
+.output
+.netlify
+.wrangler
+.cloudflare
+
+# Test output
+test-results
+playwright-report
+
+# Environment files (runtime config is injected, never baked in;
+# .env.example is documentation and stays out too)
+.env
+.env.*
+
+# VCS / OS / IDE
+.git
+.DS_Store
+Thumbs.db
+.idea
+
+# Vite scratch files (see .gitignore)
+vite.config.js.timestamp-*
+vite.config.ts.timestamp-*
+
+# Container definitions are never needed inside an image
+docker

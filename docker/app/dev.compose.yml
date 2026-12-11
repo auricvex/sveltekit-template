@@ -1,0 +1,43 @@
+# Development stack for the app: the Vite dev server in a container
+# with the repository bind-mounted, serving stub data. There is no
+# database service — this template has no DB by design; the app
+# talks to a backend API (API_BASE_URL) or the in-repo stub.
+#
+# Start:                 docker compose -f docker/app/dev.compose.yml up --build
+# Tear down (also drops the node_modules/.svelte-kit volumes):
+#                        docker compose -f docker/app/dev.compose.yml down -v
+#
+# After changing bun.lock, rebuild (--build) so the node_modules
+# volume reseeds; if it does not, `down -v` and start again.
+
+name: sveltekit-template
+
+services:
+  app:
+    build:
+      context: ../..
+      dockerfile: docker/app/Dockerfile
+      target: dev
+    restart: unless-stopped
+    # Reap child processes (vite spawns workers) instead of letting
+    # them pile up as zombies under PID 1.
+    init: true
+    environment:
+      # Explicit stub opt-in, same rule as everywhere else. To
+      # develop against a real backend instead, set API_BASE_URL
+      # and remove this.
+      API_STUB: 'true'
+    ports:
+      # Keep in sync with EXPOSE/CMD in the Dockerfile dev target.
+      - '5173:5173'
+    volumes:
+      # Repository at /app; the named volumes below shadow
+      # node_modules and .svelte-kit so container (linux) and host
+      # artifacts never mix and installs survive recreation.
+      - ../..:/app
+      - node-modules:/app/node_modules
+      - svelte-kit:/app/.svelte-kit
+
+volumes:
+  node-modules:
+  svelte-kit:

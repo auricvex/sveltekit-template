@@ -1,8 +1,16 @@
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vitest/config';
 import { playwright } from '@vitest/browser-playwright';
-import adapter from '@sveltejs/adapter-vercel';
+import adapterNode from '@sveltejs/adapter-node';
+import adapterVercel from '@sveltejs/adapter-vercel';
 import { sveltekit } from '@sveltejs/kit/vite';
+
+function selectAdapter() {
+	const target = process.env.ADAPTER ?? 'vercel';
+	if (target === 'node') return adapterNode();
+	if (target === 'vercel') return adapterVercel({ runtime: 'nodejs22.x' });
+	throw new Error(`ADAPTER must be "vercel" or "node", got "${target}"`);
+}
 
 export default defineConfig({
 	plugins: [
@@ -15,9 +23,13 @@ export default defineConfig({
 			},
 
 			// Kit 3 no longer reads svelte.config.js at all: all Kit
-			// configuration lives in this sveltekit() call. The runtime is
-			// pinned so the build does not depend on the local Node version.
-			adapter: adapter({ runtime: 'nodejs22.x' }),
+			// configuration lives in this sveltekit() call. The adapter
+			// is selected by ADAPTER: 'vercel' (default, runtime pinned
+			// so the build does not depend on the local Node version)
+			// or 'node' (standalone server in build/, used by the
+			// Docker release image). Anything else fails loudly here
+			// instead of silently building for the wrong target.
+			adapter: selectAdapter(),
 
 			// Content-Security-Policy. SvelteKit adds nonces (dynamic
 			// pages) or hashes (prerendered) for the inline scripts and

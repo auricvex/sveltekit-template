@@ -56,3 +56,9 @@ test('stub mode is bannered and security headers are set', async ({ page }) => {
 	expect(headers['permissions-policy']).toContain('camera=()');
 	expect(headers['content-security-policy']).toContain("default-src 'self'");
 });
+
+test('the health endpoint answers ok', async ({ request }) => {
+	const response = await request.get('/health');
+	expect(response.status()).toBe(200);
+	await expect(response.json()).resolves.toEqual({ status: 'ok' });
+});
