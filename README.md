@@ -16,6 +16,10 @@ bring your own backend and identity, the template stays frontend-only.
 - Dark mode via mode-watcher, toasts via svelte-sonner
 - Vitest (server unit + browser-component) and Playwright e2e
 - ESLint + Prettier, warnings fatal; lefthook pre-commit hooks
+- `just` as the single task entry point (see the justfile)
+- CI in two parallel jobs (Quality, Test) with main-only caches,
+  SHA-pinned actions, a weekly dependency audit, and a licence
+  allowlist gate over the whole dependency tree
 
 ## Getting started
 
@@ -26,8 +30,8 @@ repository**), clone your new repo, then rename and verify:
 scripts/rename.sh my-dashboard            # add your GitHub owner as a
                                           # second argument if it differs:
                                           # scripts/rename.sh my-dashboard my-github-user
-bun install
-bun run dev
+just setup     # bun version check, install, Playwright Chromium, hooks
+just dev
 ```
 
 The rename script derives the current name from `package.json`, so
@@ -41,20 +45,32 @@ describe the template, not your project.
 
 ## Commands
 
+`just` is the single entry point (bare `just` lists every recipe);
+recipes wrap the `bun run` scripts so local and CI cannot drift.
+
 ```bash
-bun run dev        # vite dev
-bun run lint       # prettier --check + eslint, warnings fatal
-bun run check      # svelte-kit sync + svelte-check, strict
-bun run test:unit  # vitest run (server + browser-component projects)
-bun run build      # vite build
-bun run test:e2e   # playwright test (builds + previews the app)
-bun run test       # test:unit && test:e2e
-bun run format     # prettier --write
+just setup     # once per machine: bun check, install, browser, hooks
+just dev       # vite dev server
+just lint      # prettier --check + eslint, warnings fatal
+just check     # svelte-kit sync + svelte-check, strict
+just licenses  # dependency licence allowlist (unknown fails)
+just test-unit # vitest run (server + browser-component projects)
+just build     # vite build
+just e2e       # playwright test (builds + previews the app)
+just audit     # bun audit: production gate + full-tree report
+just fmt       # prettier --write
+just ci        # the full gate, in CI's job groupings
 ```
 
-The definition of done is the full gate, green:
-`bun run lint && bun run check && bun run test:unit && bun run build && bun run test:e2e`.
-CI runs the same gate on every push to `main` and every pull request.
+The definition of done is the full gate, green: `just ci`. CI runs
+the same gate on every push to `main` and every pull request, in
+two parallel jobs — Quality (lint, check, licences; no browser)
+and Test (unit + component, build, e2e) — with bun and Playwright
+caches saved by `main` only, every action pinned to a commit SHA,
+and docs-only changes skipped. A weekly audit workflow gates
+production dependencies on `bun audit` and reports the full tree;
+Dependabot groups minor+patch updates weekly. See AGENTS.md §9–10
+for the dependency and CI/CD policy.
 
 ## Layout
 
@@ -133,6 +149,17 @@ configured in `vite.config.ts` (`default-src 'self'`, nonces/hashes
 for generated inline code; `style-src` keeps `'unsafe-inline'`
 because components set inline style attributes). Loosen directives
 there, deliberately, when the app embeds third-party content.
+
+## Releasing
+
+Bump `version` in `package.json`, rename the `Unreleased` section
+in `CHANGELOG.md` to the version, then push a `v<version>` tag or
+dispatch the Release workflow with that version. It verifies the
+version match, runs unit tests and the build, and creates a GitHub
+Release with the changelog section as notes (`dry_run` verifies
+without creating anything). No npm publish and no deployment —
+deploying the app built from this template is your project's own
+pipeline.
 
 ## Observability
 

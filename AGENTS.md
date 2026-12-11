@@ -1,82 +1,351 @@
 # AGENTS.md
 
 Binding rules for every AI agent — and human — writing code in this
-project. Read this file before your first change and re-check it before
-you declare work done. Everything here is enforced by the toolchain
-where possible; the rest is enforced by review.
+project. Read this file before your first change and re-check it
+before you declare work done. Everything here is enforced by the
+toolchain where possible; the rest is enforced by review.
 
-## Pinned stack
+This file is the complete set of rules for the repository. There is
+no separate knowledge base checked in: everything binding is here,
+and anything that is not here is still open.
 
-- SvelteKit 3 + Svelte 5 (runes mode), `@sveltejs/adapter-vercel`
-  (`nodejs22.x`). Kit 3 no longer reads `svelte.config.js`: all Kit
-  configuration lives in the `sveltekit()` call in `vite.config.ts`.
-- Tailwind CSS v4 + shadcn-svelte (style `lyra`, base color `neutral`,
-  icons phosphor). `src/lib/components/ui/` is vendored CLI output:
-  never hand-edit it; add or update components with
-  `bunx shadcn-svelte add <component>`.
-- `tailwind-variants` stays on `^4.1.0`. The shadcn registry pins
-  `^3.3.0` and silently downgrades it on CLI runs; if that happens,
-  restore `^4.1.0`, reinstall, and re-run the gate instead of
-  accepting the registry pin.
-- Bun >= 1.3.14 (CI pins 1.4.5), Vitest (unit + browser-component) +
-  Playwright e2e. Imports use the `#lib` alias from `package.json`.
-- No database and no auth in this template, by decision. The backend
-  boundary is the typed client in `src/lib/server/api/`; pages never
-  call `fetch` directly.
-- Stub data is explicit opt-in (`API_STUB=true`), bannered in the UI,
-  and production refuses to start with neither `API_BASE_URL` nor
-  `API_STUB=true`. Never reintroduce a silent stub fallback. Mode
-  resolution lives in `src/lib/server/api/config.ts` (pure, tested);
-  `src/hooks.server.ts` resolves it at startup and sets the baseline
-  security headers. The CSP is configured in `vite.config.ts`;
-  loosen directives there deliberately, never by dropping the policy.
-- Backend error text never reaches users. `ApiError` messages are
-  generic; backend detail stays in `ApiError.detail` and server-side
-  logs. Env validation errors never echo configured values.
+## Non-negotiables (TL;DR)
 
-## Commands
+- **No database, no auth in this template — by decision.** The
+  backend boundary is the typed client in `src/lib/server/api/`.
+  Bring your own backend and identity in the consuming project;
+  do not grow either into the template.
+- **Server-only code never reaches the client.** Anything under
+  `src/lib/server/` (and `*.server.ts` route files) must never be
+  imported by a `.svelte` component or client module. SvelteKit
+  enforces this at build time; do not work around the error.
+- **Pages never call `fetch` directly.** A service in
+  `src/lib/server/api/` owns each backend's endpoints, validates
+  what the backend returns, and surfaces structured `ApiError`s.
+- **Stub data is explicit opt-in, never a silent fallback.**
+  `API_STUB=true` or a configured `API_BASE_URL`; production with
+  neither refuses to start. Never reintroduce a silent stub.
+- **Backend error text never reaches users.** `ApiError` messages
+  are generic; backend detail stays in `ApiError.detail` and
+  server-side logs. Env validation errors never echo values.
+- **`src/lib/components/ui/` is vendored, CLI-owned output.**
+  Never hand-edit it; add or update components with
+  `bunx shadcn-svelte add <component>`, then check
+  `tailwind-variants` is still `^4.1.0` (the registry downgrades
+  it to `^3.3.0` silently).
+- **The gate is the definition of done:** `just ci` green —
+  lint, check, licences, unit + component tests, build, e2e.
+  "It compiles" is not done. CI runs the same gate.
+- **No secrets** in files, logs, or chat. No `.env` committed
+  (`.gitignore` covers `.env*` except `.env.example`/`.env.test`).
+- **Files ≤ 350 code lines** (vendored `ui/` exempt), small
+  reviewable diffs, conventional commits, authored as
+  Ade M Ramdani <auricvex@gmail.com> (see §11 if that is not you).
 
-```bash
-bun run lint       # prettier --check + eslint, warnings fatal
-bun run check      # svelte-kit sync + svelte-check, strict
-bun run test:unit  # vitest run (server + browser-component projects)
-bun run build      # vite build
-bun run test:e2e   # playwright test (builds + previews the app)
-bun run test       # test:unit && test:e2e
-bun run format     # prettier --write
+## 1. Principles: YAGNI and KISS
+
+This is a template. Its value is that a new dashboard starts from
+working conventions instead of a blank scaffold — every addition
+must earn its place by being something consuming projects would
+otherwise each reinvent, badly, under time pressure.
+
+- Prefer the boring, proven option already in the stack over a new
+  dependency. A new dependency is a supply-chain commitment every
+  consumer inherits: it needs a licence the allowlist accepts, a
+  maintenance pulse, and a reason the platform cannot do it.
+- Delete the example, keep the boundary. The items slice exists to
+  prove the patterns compile together; it is deletable in one
+  commit (README documents how) and must stay that way. Example
+  code that cannot be deleted is framework code in disguise.
+- Explicit over implicit at every boundary: env is validated at
+  startup, backend responses are validated at the client, form
+  input is validated in the action. Fail fast with a clear error
+  rather than degrade silently.
+- No speculative abstraction. One backend, one client, services per
+  resource. Generalise when the second real case arrives, not
+  before.
+
+## 2. Architecture and boundaries
+
+```
+src/routes/                 Pages. Thin: load, render, form actions.
+src/lib/components/shell/   Sidebar, top bar, theme toggle, nav model.
+src/lib/components/ui/      Vendored shadcn-svelte (CLI-owned).
+src/lib/server/api/         Typed API client + services. Server only.
+src/lib/items/              Example-slice types, logic, table.
+src/env.ts                  Env definitions and validation.
+src/hooks.server.ts         Startup config check, security headers.
+tests/                      Playwright e2e specs.
+scripts/                    rename.sh, check-licenses.mjs.
 ```
 
-## Definition of done
+Dependencies point one way: routes → shell/items components →
+`#lib` utilities; routes' server files → `src/lib/server/api/`.
+Nothing client-side imports `src/lib/server/`, ever — that is
+where credentials, base URLs, and backend error detail live.
 
-- `bun run lint && bun run check && bun run test:unit && bun run build && bun run test:e2e`
-  all green before push. CI runs the same gate on every push to
-  `main` and every pull request.
-- Files stay ≤ 350 code lines (comments and blank lines excluded).
-  Split larger files along idiomatic seams. Measure with:
+- **Routes stay thin.** A `+page.server.ts` loads through a
+  service and returns data; a `+page.svelte` renders it. Business
+  logic that needs a unit test belongs in `src/lib/` (pure, e.g.
+  `src/lib/items/logic.ts`), not in a load function.
+- **The API client is the only `fetch` caller.** `client.ts` owns
+  the base URL, timeout, and `ApiError` shape; a service module
+  per resource (e.g. `items.ts`) owns endpoints and response
+  validation. Backend payloads are `unknown` until validated —
+  never cast a response into a type and hope.
+- **Mode resolution is pure and tested.** `config.ts` decides
+  stub vs. remote from env; `hooks.server.ts` resolves it at
+  startup (skipped while building, so the build never depends on
+  runtime env) and fails fast on misconfiguration.
+- **Imports use the `#lib` alias** from `package.json`
+  (`#lib/...`), matching the shadcn-svelte aliases in
+  `components.json`. No deep relative imports across `src/lib`.
+- **Runes mode is forced** in `vite.config.ts` for project code.
+  Write Svelte 5 runes (`$state`, `$derived`, `$props`); legacy
+  reactivity syntax is a review rejection, not a style choice.
+- **Kit 3 configuration lives in `vite.config.ts`.** SvelteKit 3
+  no longer reads `svelte.config.js`; adapter, CSP, and compiler
+  options are all in the `sveltekit()` call. Do not add a
+  `svelte.config.js` expecting it to be read — it will be ignored
+  silently, which is the worst kind of configuration.
+
+## 3. Pinned stack
+
+Versions are pinned in `package.json` ranges and resolved exactly
+in `bun.lock`; CI installs `--frozen-lockfile`. The table is the
+intent; the lockfile is the truth.
+
+| Piece           | Choice                                              |
+| --------------- | --------------------------------------------------- |
+| Framework       | SvelteKit 3 + Svelte 5 (runes), TypeScript strict   |
+| Adapter         | `@sveltejs/adapter-vercel`, runtime `nodejs22.x`    |
+| Package manager | Bun (CI pins 1.4.5; `engines.bun >= 1.3.14`)        |
+| Styling         | Tailwind CSS v4 (`@tailwindcss/vite`)               |
+| Components      | shadcn-svelte, style `lyra`, base color `neutral`   |
+| Icons / fonts   | Phosphor; Plus Jakarta Sans + JetBrains Mono        |
+| Theme / toasts  | mode-watcher; svelte-sonner                         |
+| Tests           | Vitest (server + browser-component), Playwright e2e |
+| Lint / format   | ESLint (warnings fatal), Prettier (tabs, width 100) |
+| Hooks           | lefthook (pre-commit lint, conventional commit-msg) |
+| Task runner     | `just` (justfile is the single entry point)         |
+
+Known traps, learned the hard way:
+
+- The shadcn registry pins `tailwind-variants ^3.3.0` and silently
+  downgrades this template's `^4.1.0` on CLI runs. After any
+  `bunx shadcn-svelte` run: check `package.json`, restore
+  `^4.1.0`, reinstall, re-run the gate.
+- Dependabot must use the `bun` ecosystem; `npm_and_yarn` cannot
+  update `bun.lock` and every run fails as misconfigured.
+- TypeScript majors are ignored by Dependabot on purpose:
+  svelte-check and typescript-eslint lag TS majors (the TS 7 bump
+  arrived with red CI). Take majors deliberately, in their own
+  change, once the toolchain supports them.
+
+## 4. Commands
+
+`just` is the single entry point; recipes wrap the `bun run`
+scripts so local and CI commands cannot drift apart.
+
+```bash
+just setup     # once per machine: bun check, install, browser, hooks
+just dev       # vite dev server
+just lint      # prettier --check + eslint, warnings fatal
+just check     # svelte-kit sync + svelte-check, strict
+just licenses  # dependency licence allowlist (unknown fails)
+just test-unit # vitest run (server + browser-component projects)
+just build     # vite build (adapter-vercel output)
+just e2e       # playwright test (builds + previews the app)
+just test      # test-unit, then e2e
+just audit     # bun audit: production gate + full-tree report
+just fmt       # prettier --write
+just fix       # eslint --fix, then formatting last
+just ci        # the full gate, in CI's job groupings
+just info      # toolchain versions against the pins
+```
+
+Bare `just` lists every recipe. Aliases: `c` check, `f` fmt,
+`t` test, `d` dev.
+
+## 5. Definition of done
+
+- `just ci` green before push: lint, check, licences,
+  test-unit, build, e2e. CI runs the same gate on every push to
+  `main` and every pull request (docs-only changes are skipped
+  by `paths-ignore`; code changes never are).
+- Behaviour verified, not just compiled: a user-facing change is
+  exercised in the running app or covered by an e2e spec that
+  would fail without it.
+- Tests travel with the change (§7), changelog entry under
+  `Unreleased` in the same commit (§11), docs updated where the
+  change makes them wrong.
+- No file over the size limit (§6), no new `eslint-disable`
+  without a named justification (§6), no secrets anywhere.
+
+## 6. Code rules
+
+- **≤ 350 code lines per file** (comments and blank lines
+  excluded; vendored `src/lib/components/ui/` exempt, CLI-owned).
+  Split along idiomatic seams — logic out of components, services
+  per resource, shell pieces per concern. Measure with:
 
   ```bash
   grep -rcvE '^[[:space:]]*(//|/?\*|<!--|-->|$)' \
-    --include='*.ts' --include='*.js' --include='*.svelte' src | awk -F: '$2 > 350 {print}'
+    --include='*.ts' --include='*.js' --include='*.svelte' src \
+    | awk -F: '$2 > 350 {print}'
   ```
 
-  Vendored `src/lib/components/ui/` is exempt; it is CLI-owned.
-
-- Small, reviewable diffs. Conventional commits (enforced by the
-  lefthook commit-msg hook).
-- Every commit is authored as Ade M Ramdani <auricvex@gmail.com>,
-  never as an AI agent. Verify `git log` author before pushing.
-  (Template users who are not the author: change this rule and the
-  `author` field in `package.json` to your own identity.)
-- No secrets in files, logs, or chat. No `.env` files committed
-  (`.gitignore` covers `.env*` except `.env.example` / `.env.test`).
-- No `any`, no non-null assertions, no empty catches, no `console.log`
-  in `src`. ESLint enforces these; fix the code, never disable a rule
-  to make an error go away. The one scoped exception is upstream
-  shadcn-svelte's `any` in the `WithoutChild`/`WithoutChildren`
-  aliases in `src/lib/utils.ts`, disabled per-line there; any new
+- **No `any`, no non-null assertions, no empty catches, no
+  `console.log` in `src`.** ESLint enforces these with warnings
+  fatal; fix the code, never disable a rule to make an error go
+  away. The one scoped exception is upstream shadcn-svelte's
+  `any` in the `WithoutChild`/`WithoutChildren` aliases in
+  `src/lib/utils.ts`, disabled per-line there; any new
   `eslint-disable` needs the same kind of named justification.
 - `console.warn`/`console.error` are for server-side operational
   logging only (stub-mode warning, API failures with backend
   detail). Never log secrets, credentials, or env values.
-- Every user-facing change adds a `CHANGELOG.md` entry under
-  `Unreleased` in the same commit.
+- Formatting is prettier's job (tabs, single quotes, width 100;
+  `.editorconfig` mirrors it). Do not hand-format against it;
+  `just fmt` before committing, lefthook checks staged files.
+- Naming encodes the boundary: `*.server.ts` is server-only,
+  `*.spec.ts` is a Vitest spec, `*.svelte.spec.ts` a
+  browser-component spec, `*.e2e.ts` a Playwright spec. A file
+  whose name lies about where it runs is a bug waiting for a
+  build error — or worse, a credential in the client bundle.
+
+## 7. Testing
+
+Three layers, each proving what the others cannot:
+
+- **Server unit** (`src/**/*.spec.ts`, node environment): pure
+  logic, env/mode resolution, API client behaviour against a
+  stubbed `fetch`. Fast; this is where edge cases live.
+- **Browser-component** (`src/**/*.svelte.spec.ts`, Vitest
+  browser mode on Chromium): components render and react in a
+  real browser, not jsdom. Keep them about the component's own
+  contract, not whole-page flows.
+- **E2E** (`tests/*.e2e.ts`, Playwright): builds and previews
+  the real app against stub data (`API_STUB=true`); never talks
+  to a live API. Shell navigation, the example flow, security
+  headers, and the stub banner are asserted here. A stray
+  `.only` fails CI (`forbidOnly`).
+
+Rules: `requireAssertions` is on — a test with no assertion is a
+failure, not a pass. New server logic gets a spec, new components
+a browser spec, new user flows an e2e. Deleting the example
+slice deletes its tests with it; the shell and boundary tests
+stay.
+
+## 8. Security
+
+- **Headers on every response** from `hooks.server.ts`:
+  `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: strict-origin-when-cross-origin`,
+  `X-Frame-Options: DENY`, `Permissions-Policy` with camera,
+  microphone, and geolocation off.
+- **CSP in `vite.config.ts`** (`default-src 'self'`, SvelteKit
+  nonces/hashes for generated inline code; `style-src` keeps
+  `'unsafe-inline'` because components set inline style
+  attributes). Loosen directives there, deliberately, when the
+  app embeds third-party content — never by dropping the policy.
+- **Env is validated, values are never echoed.** `API_BASE_URL`
+  must be https in production (localhost excepted), credentials
+  in the URL are rejected, and validation errors describe the
+  problem without printing the configured value.
+- **Errors are generic outward, detailed inward.** Users see a
+  generic message; backend detail goes to `ApiError.detail` and
+  server logs. Form actions return per-field validation errors,
+  never raw backend text.
+- **Vulnerabilities are reported privately** (SECURITY.md,
+  GitHub private vulnerability reporting). Never open a public
+  issue for a security problem, and never paste a secret into
+  an issue, PR, or log to demonstrate one.
+
+## 9. Dependency policy
+
+- `bun.lock` is committed and CI installs `--frozen-lockfile`:
+  resolution changes are reviewed diffs, never CI surprises.
+- Dependabot (weekly) groups minor+patch updates into one PR per
+  ecosystem (`bun`, `github-actions`); majors arrive individually
+  for a human to read. Commit prefixes: `deps` / `ci` with scope.
+- **Licences are allowlisted** (`scripts/check-licenses.mjs`,
+  run by `just licenses` and CI): every installed package —
+  production and dev, because the whole tree ships into every
+  consuming project — must declare an allowlisted licence
+  (MIT, Apache-2.0, ISC, BSD, MPL-2.0, OFL-1.1 for fonts, …).
+  Unknown fails. Adding a licence to the allowlist is a
+  deliberate, documented decision in the same commit.
+- **Audit weekly** (`.github/workflows/audit.yml`, `just audit`):
+  production dependencies are a hard gate at every severity;
+  the full tree is reported at high+ without failing, because
+  dev-only advisories are often blocked on an upstream range and
+  a permanently red job trains everyone to ignore it. When a fix
+  becomes installable, take it in a normal change.
+- Adding a dependency: justify it against §1, check its licence
+  passes, and prefer the platform. Removing one is always
+  welcome.
+
+## 10. CI/CD policy
+
+- **Two parallel jobs, not one serial job and not many tiny
+  ones.** GitHub bills per job rounded up to the minute. Quality
+  (lint, check, licences — no browser needed) and Test (unit +
+  component, build, e2e — needs Chromium) run side by side;
+  the gate's wall clock is the slower of the two.
+- **Caches are saved by `main` only.** The bun install cache and
+  Playwright browsers are restored everywhere but saved only on
+  `main`, so PRs cannot evict the shared cache from the quota.
+  Cache keys hash `bun.lock`; a lockfile change is a new cache.
+- **Every third-party action is pinned to a full commit SHA**
+  (version in the trailing comment), and the repository requires
+  SHA pinning. Dependabot keeps pins current. A tag can be moved
+  under you; a SHA cannot. Never add a workflow step with a
+  floating tag.
+- Workflow permissions are read-only (`contents: read`) except
+  `release.yml`, which needs `contents: write` to create the
+  release — and nothing else in the repository writes.
+- Docs-only changes skip CI via `paths-ignore` (`*.md`,
+  `LICENSE*`, issue/PR templates). If a change touches code and
+  docs, CI runs; that is the safe direction to err.
+- Jobs have timeouts and superseded runs are cancelled
+  (`concurrency`); a hung job must fail, not bill.
+- The repository's GitHub security features stay on: Dependabot
+  alerts and security updates, secret scanning with push
+  protection, CodeQL default setup, private vulnerability
+  reporting. Turning one off is a decision to record here, not
+  a drive-by settings change.
+- `main` is protected against force-push and deletion only.
+  Direct pushes to `main` are the maintainer's workflow; PRs and
+  status checks are not required. Do not "harden" this into a
+  PR-only flow without the maintainer deciding so.
+
+## 11. Commits, changelog, releases
+
+- **Conventional commits** (`feat`, `fix`, `docs`, `ci`, `build`,
+  `chore`, …), enforced by the lefthook commit-msg hook. Small,
+  reviewable, batched by logical change — not one giant commit,
+  not a commit per file.
+- **Every commit is authored as Ade M Ramdani
+  <auricvex@gmail.com>**, never as an AI agent. Verify
+  `git log` author before pushing. (Template users who are not
+  the author: change this rule and the `author` field in
+  `package.json` to your own identity — `scripts/rename.sh`
+  deliberately does not rewrite identity.)
+- **Changelog:** every user-facing change adds an entry under
+  `Unreleased` in `CHANGELOG.md`, same commit, written for users
+  (Added / Changed / Fixed / Security), not as a commit log.
+- **Release:** bump `version` in `package.json`, rename the
+  `Unreleased` section to `## [<version>] - <date>` and start a
+  fresh one, then push a `v<version>` tag or dispatch
+  `release.yml` with the version. The workflow verifies the
+  version match, runs unit tests and the build, extracts the
+  changelog section as release notes, and creates the GitHub
+  Release. `dry_run` verifies everything and creates nothing.
+  No npm publish, no container, no deployment: this is an app
+  template, and deploying the app built from it is the consuming
+  project's own pipeline.
+- **Docs are part of the change.** README describes the template
+  to its next user; CONTRIBUTING describes the workflow;
+  this file describes the rules. A change that makes any of
+  them wrong updates them in the same commit.

@@ -16,15 +16,22 @@ the rules there bind humans and AI agents alike.
 ## Development setup
 
 ```bash
-bun install        # also installs the lefthook git hooks
-bun run dev        # vite dev
+just setup   # bun version check, install, Playwright Chromium, hooks
+just dev     # vite dev server
 ```
 
 The full verification gate — the same one CI runs — is:
 
 ```bash
-bun run lint && bun run check && bun run test:unit && bun run build && bun run test:e2e
+just ci      # lint, check, licences, unit + component, build, e2e
 ```
+
+Bare `just` lists every recipe. CI runs the gate in two parallel
+jobs (Quality and Test); a weekly workflow audits dependencies
+(production is a hard gate, the full tree is reported), and
+Dependabot groups minor+patch updates into one weekly PR per
+ecosystem. Every GitHub Action is pinned to a full commit SHA —
+keep it that way when editing workflows.
 
 ## Code guidelines
 
@@ -43,3 +50,8 @@ bun run lint && bun run check && bun run test:unit && bun run build && bun run t
 - **Changelog** — every user-facing change adds an entry under
   `Unreleased` in `CHANGELOG.md`, in the same commit.
 - **Conventional commits** — enforced by the lefthook commit-msg hook.
+- **Licences** — a new dependency must pass `just licenses`
+  (allowlist in `scripts/check-licenses.mjs`); adding a licence to
+  the allowlist needs a documented reason in the same commit.
+- **Security problems** — never a public issue; use private
+  vulnerability reporting (see [SECURITY.md](SECURITY.md)).

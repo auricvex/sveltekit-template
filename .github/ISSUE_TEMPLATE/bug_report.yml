@@ -1,0 +1,85 @@
+name: Bug Report
+description: Report a bug or unexpected behavior
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug! Please fill out the sections below.
+        Security vulnerabilities do not belong here — use private vulnerability
+        reporting (Security tab) instead.
+
+  - type: input
+    id: version
+    attributes:
+      label: Template version
+      description: Which version of sveltekit-template are you using (package.json "version", or the commit)?
+      placeholder: '0.1.0'
+    validations:
+      required: true
+
+  - type: input
+    id: bun-version
+    attributes:
+      label: Bun version
+      description: Output of `bun --version` (CI pins 1.4.5)
+      placeholder: '1.4.5'
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: Which area does this bug affect?
+      options:
+        - Dashboard shell (sidebar, top bar, theme)
+        - Example items feature
+        - API client / env / stub mode
+        - Vendored UI components (shadcn-svelte)
+        - Build / adapter / deployment
+        - CI / tooling / justfile
+        - Documentation
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: A clear description of what the bug is.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Minimal steps or code snippet to reproduce the behavior.
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What you expected to happen.
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What actually happened. Include any error messages or logs (never secrets or env values).
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Any other context (browser, OS, feature flags, etc.).
+    validations:
+      required: false

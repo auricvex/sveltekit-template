@@ -22,6 +22,18 @@ How to use this file:
 
 ### Added
 
+- `justfile` as the single task entry point (`just setup`,
+  `just ci`, `just audit`, …), issue and pull-request templates,
+  and `.editorconfig` matching the prettier configuration.
+- Weekly dependency audit workflow and a dependency licence
+  allowlist gate (`scripts/check-licenses.mjs`, `just licenses`)
+  covering production and dev dependencies; unknown licences fail.
+- Release workflow: version-verified GitHub Releases with notes
+  extracted from this changelog, with a `dry_run` mode. No npm
+  publish, no deployment.
+- Expanded `AGENTS.md`: architecture boundaries, pinned stack,
+  testing layers, security, dependency, CI/CD, and release policy.
+
 - Initial template: SvelteKit 3 + Svelte 5 dashboard shell (sidebar,
   breadcrumb top bar, theme toggle, toasts) on Bun, Tailwind CSS v4,
   and shadcn-svelte, deployed via the Vercel adapter.
@@ -47,9 +59,20 @@ How to use this file:
   server-side logs only.
 - Baseline security headers on every response and a
   Content-Security-Policy (`default-src 'self'`) via SvelteKit.
+- Repository security features: private vulnerability reporting,
+  secret-scanning validity checks and non-provider patterns,
+  SHA-pinned actions required, fork PR approval for all external
+  contributors, and `main` protected against force-push and
+  deletion (direct pushes still allowed).
 
 ### Changed
 
+- CI redesigned for speed and quota: two parallel jobs (Quality:
+  lint, check, licences, no browser; Test: unit + component,
+  build, e2e) instead of one serial job, bun and Playwright caches
+  saved by `main` only, docs-only changes skipped, job timeouts,
+  and every action pinned to a full commit SHA. Dependabot now
+  groups minor+patch updates and prefixes commits (`deps`/`ci`).
 - `scripts/rename.sh` derives the current name from `package.json`
   (re-runnable) and accepts an optional GitHub owner argument.
 - Dependabot no longer proposes TypeScript major updates; those are
