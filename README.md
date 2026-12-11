@@ -179,8 +179,18 @@ host and container artifacts never mix. **release** is a
 multi-stage build (dependencies layer → `ADAPTER=node` build →
 non-root Node runtime with only `build/`, `package.json`, and
 production `node_modules`) with a `HEALTHCHECK` probing `/health`.
+The runtime is `node:22-bookworm-slim` (glibc, matching the bun
+build image so native modules load unchanged), which makes the
+image ~360 MB — mostly the base image. Alpine/musl would shrink
+it but risks native-module incompatibility; that trade is
+deliberate, revisit it only with a reason.
 Base images are pinned by version tag (bun 1.4.5, node 22), not
-digest, so security updates are a deliberate pin bump.
+digest, so security updates are a deliberate pin bump. One trap:
+the release image's production-dependencies stage installs with
+`--ignore-scripts`, so lifecycle scripts never run there. Adding
+a native production dependency (one that compiles or downloads a
+binary in `postinstall`) requires revisiting that stage, or the
+image will ship a broken package that only fails at runtime.
 
 The release image needs `API_BASE_URL` at runtime — or
 `API_STUB=true` for the example stub — and refuses to start with
@@ -199,7 +209,10 @@ main-only). It verifies the version match, runs the gate (lint,
 check, licences, unit tests, build — e2e already ran in CI on the
 released commit), pushes the release image to GHCR, and creates a
 GitHub Release with the changelog section as notes (`dry_run`
-verifies without pushing or creating anything). No npm publish
+verifies the version, gate, build, and notes extraction without
+pushing or creating anything; it does not build the image — CI's
+Docker job covers that). A pushed tag must point at a commit
+contained in `main`, or the release fails. No npm publish
 and no deployment — deploying the app built from this template
 is your project's own pipeline.
 

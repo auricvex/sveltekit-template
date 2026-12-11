@@ -23,8 +23,9 @@
 
 # Pins match CI (bun) and the Vercel runtime (node22.x). Base images
 # are pinned by version tag, not digest: digests would freeze
-# security updates out, and Dependabot's docker ecosystem is not
-# enabled — bump these deliberately when the pins move.
+# security updates out. Dependabot's docker ecosystem watches this
+# file and opens PRs for base-image tag updates; ARG defaults are
+# the pins it bumps, so keep versions in the ARGs, not inline.
 ARG BUN_VERSION=1.4.5
 ARG NODE_VERSION=22
 

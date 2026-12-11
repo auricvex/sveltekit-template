@@ -364,7 +364,12 @@ stay.
   release image to GHCR (`:v<version>` + `:latest`, reusing
   CI's layer-cache scope), extracts the changelog section as
   release notes, and creates the GitHub Release. `dry_run`
-  verifies everything and pushes/creates nothing. No npm
+  verifies the version match, gate, build, and notes extraction
+  and pushes/creates nothing — it skips Buildx, GHCR login, and
+  the image push, so it does not prove the image builds; CI's
+  Docker job covers that. A pushed `v*` tag must point at a
+  commit contained in `main` (the workflow checks ancestry and
+  fails otherwise), same rule as main-only dispatch. No npm
   publish, no deployment: this is an app template, and
   deploying the app built from it is the consuming project's
   own pipeline.
@@ -374,7 +379,10 @@ stay.
   release target is the production image — multi-stage,
   `ADAPTER=node`, non-root, `HEALTHCHECK` on `/health`. Base
   images are pinned by version tag (bun 1.4.5, node 22), not
-  digest. `/health` is liveness only and survives example-slice
+  digest. The prod-deps stage installs with `--ignore-scripts`:
+  adding a native production dependency (compiles or downloads
+  a binary in `postinstall`) requires revisiting that stage, or
+  the image ships a package that only fails at runtime. `/health` is liveness only and survives example-slice
   deletion; never make it depend on the backend.
 - **Docs are part of the change.** README describes the template
   to its next user; CONTRIBUTING describes the workflow;

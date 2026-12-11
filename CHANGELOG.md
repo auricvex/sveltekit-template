@@ -99,3 +99,12 @@ How to use this file:
   (re-runnable) and accepts an optional GitHub owner argument.
 - Dependabot no longer proposes TypeScript major updates; those are
   taken deliberately once the toolchain supports them.
+
+### Fixed
+
+- Review follow-ups: dev compose port binds to localhost only,
+  `/health` answers `Cache-Control: no-store`, release workflow
+  rejects tags not contained in `main` and documents exactly what
+  `dry_run` skips, `--ignore-scripts` native-dependency trap and
+  the glibc image-size trade documented, and Dependabot now
+  watches the Docker base images.

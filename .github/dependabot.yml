@@ -41,3 +41,18 @@ updates:
         update-types:
           - minor
           - patch
+
+  # Base-image tags in docker/app/Dockerfile (bun + node ARG pins).
+  - package-ecosystem: docker
+    directory: /docker/app
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: deps
+      include: scope
+    groups:
+      minor-and-patch:
+        update-types:
+          - minor
+          - patch
