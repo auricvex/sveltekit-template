@@ -20,10 +20,12 @@ updates:
           - minor
           - patch
     ignore:
-      # TypeScript majors break the toolchain (svelte-check /
-      # typescript-eslint lag behind; the TS 7 bump arrived with red
-      # CI). Take majors deliberately, in their own change, once the
-      # toolchain supports them — not as a drive-by Dependabot PR.
+      # TypeScript majors break the toolchain: verified 2026-12-12,
+      # TS 7.0.2 is refused by SvelteKit 3.5.2 (needs TS >= 7.1),
+      # crashes svelte-check, and is unsupported by
+      # typescript-eslint. Take the major deliberately, in its own
+      # change, once TS 7.1 is stable and the toolchain supports
+      # it — not as a drive-by Dependabot PR.
       - dependency-name: typescript
         update-types: ['version-update:semver-major']
 

@@ -91,6 +91,15 @@ How to use this file:
 
 ### Changed
 
+- Dependencies updated within their ranges (`bun update`):
+  `package.json` ranges now match the resolved lockfile
+  (Playwright 1.66, ESLint 10.16, typescript-eslint 8.75,
+  svelte-check 4.7.9, Vite 8.4.2, Tailwind 4.3.5, bits-ui
+  2.24, shadcn-svelte 1.8.2, and friends), and the lockfile
+  moves postcss 8.5.35 and eslint-scope 9.1.3.
+  `tailwind-variants` stays `^4.1.0`. TypeScript stays on
+  6.0.3: 7.0.2 is blocked by the toolchain (see AGENTS.md
+  §3), so the major waits for TypeScript 7.1.
 - Weekly audit is now a hard gate on the full tree at high+
   severity, not report-only, with 21 named per-advisory
   exceptions for node-tar (dev-only adapter-vercel chain, fix

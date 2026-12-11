@@ -138,9 +138,15 @@ Known traps, learned the hard way:
 - Dependabot must use the `bun` ecosystem; `npm_and_yarn` cannot
   update `bun.lock` and every run fails as misconfigured.
 - TypeScript majors are ignored by Dependabot on purpose:
-  svelte-check and typescript-eslint lag TS majors (the TS 7 bump
-  arrived with red CI). Take majors deliberately, in their own
-  change, once the toolchain supports them.
+  svelte-check and typescript-eslint lag TS majors. Verified
+  2026-12-12 against TypeScript 7.0.2 (then latest): SvelteKit
+  3.5.2 refuses it ("needs TypeScript 7.1 or later", and 7.1
+  was beta/rc only), svelte-check 4.7.9 crashes loading it,
+  and typescript-eslint 8.75 errors "does not support TS 7.0"
+  (support is tracked for TS >= 7.1). The build alone passes,
+  which is not enough. Stay on `^6.0.3`; take the major
+  deliberately, in its own change, once TypeScript 7.1 is
+  stable and svelte-check + typescript-eslint support it.
 
 ## 4. Commands
 
