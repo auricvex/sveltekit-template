@@ -8,5 +8,5 @@ import { json } from '@sveltejs/kit';
  * when a downstream dependency blips causes restart loops.
  */
 export function GET() {
-	return json({ status: 'ok' });
+	return json({ status: 'ok' }, { headers: { 'cache-control': 'no-store' } });
 }

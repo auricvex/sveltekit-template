@@ -4,6 +4,8 @@
 # talks to a backend API (API_BASE_URL) or the in-repo stub.
 #
 # Start:                 docker compose -f docker/app/dev.compose.yml up --build
+# The dev port binds to localhost only — a dev server with stub
+# data has no business on the LAN.
 # Tear down (also drops the node_modules/.svelte-kit volumes):
 #                        docker compose -f docker/app/dev.compose.yml down -v
 #
@@ -29,7 +31,7 @@ services:
       API_STUB: 'true'
     ports:
       # Keep in sync with EXPOSE/CMD in the Dockerfile dev target.
-      - '5173:5173'
+      - '127.0.0.1:5173:5173'
     volumes:
       # Repository at /app; the named volumes below shadow
       # node_modules and .svelte-kit so container (linux) and host
