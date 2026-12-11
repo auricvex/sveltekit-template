@@ -31,13 +31,26 @@ export default defineConfig({
 			// instead of silently building for the wrong target.
 			adapter: selectAdapter(),
 
+			// SvelteKit native server tracing: spectro (see
+			// src/instrumentation.server.ts) owns the providers these
+			// spans flow through and never duplicates them. Keep this
+			// in agreement with spectro's `sveltekit.nativeTracing`
+			// (default true); turning native tracing off here without
+			// setting that option makes spectro warn that expected
+			// spans never arrive.
+			tracing: { server: true },
+
 			// Content-Security-Policy. SvelteKit adds nonces (dynamic
 			// pages) or hashes (prerendered) for the inline scripts and
 			// styles it generates, e.g. the theme-mode bootstrap.
 			// 'unsafe-inline' stays in style-src: components set inline
 			// style attributes (sidebar width, toasts), which CSP treats
 			// as inline styles. Loosen directives here, deliberately,
-			// when the app embeds third-party content.
+			// when the app embeds third-party content. Browser
+			// telemetry needs no loosening: it posts to the same-origin
+			// spectro relay (`/__spectro/v1/*`), already covered by
+			// `connect-src 'self'`; the OTLP upstream is contacted
+			// server-side only.
 			csp: {
 				mode: 'auto',
 				directives: {

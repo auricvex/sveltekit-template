@@ -1,30 +1,60 @@
-# Observability recipe
+# Observability
 
-> Status: planned, not yet wired. The library this recipe uses,
-> `@auricvex/spectro`, is not published to npm yet, so the template
-> deliberately carries no observability dependency today. This page
-> records the intended wiring so it can be added in one small commit
-> once the package is available. Do not add a git dependency for it
-> in the meantime.
+Status: wired. `@auricvex/spectro` 0.1.0 (plus its
+`@opentelemetry/api` peer) collects traces, logs, and metrics
+over OTLP/HTTP. README "Observability" is the full operator
+documentation; AGENTS.md §2 and §8 carry the binding rules.
+This page is the short version so the two cannot drift far.
 
-## Intended wiring
+## Wiring
 
-spectro collects OpenTelemetry traces, logs, and metrics over OTLP
-and is silent until an endpoint is configured, so it is safe to ship
-in the template with observability off by default.
+- `src/instrumentation.server.ts` — server `init()`. Endpoint
+  and credentials come from the server environment only
+  (`OTEL_EXPORTER_OTLP_ENDPOINT`,
+  `OTEL_EXPORTER_OTLP_HEADERS` — the latter a secret, never
+  client-side). The relay auth choice also lives here, and
+  nowhere else.
+- `src/hooks.server.ts` — `sequence(spectroHandle, appHandle)`,
+  spectro first, plus spectro `handleError` (generic message +
+  `errorId` on `App.Error`). Relay requests (`/__spectro/v1/*`)
+  bypass application hooks, including the security headers.
+- `src/hooks.client.ts` — browser `init()` + `handleError`,
+  relay default `/__spectro` (same origin, covered by CSP
+  `connect-src 'self'`; nothing was loosened). The root layout
+  wires `spectroNavigation` for exact route patterns.
+- `vite.config.ts` — `tracing: { server: true }` (SvelteKit
+  native tracing), kept in agreement with spectro's
+  `sveltekit.nativeTracing` default.
 
-Once `@auricvex/spectro` is on npm:
+## Defaults that matter
 
-1. Add it as a dependency.
-2. Wire the server side from the `@auricvex/spectro/sveltekit`
-   subpath (request instrumentation in the server hooks).
-3. Wire the browser side from the
-   `@auricvex/spectro/sveltekit/client` subpath.
-4. Document the endpoint environment variable in `.env.example` and
-   `src/env.ts`, following the `API_BASE_URL` pattern: optional,
-   validated at startup, unset means silent.
-5. Extend the e2e suite with a check that the app behaves identically
-   with no endpoint configured.
+- **No endpoint = console-only.** Exactly one startup log line
+  says telemetry is NOT being exported; there is no localhost
+  collector default. Set `OTEL_EXPORTER_OTLP_ENDPOINT` (base
+  URL, `/v1/*` appended) to export. `OTEL_SERVICE_NAME`
+  overrides the server service name (default: the project name,
+  carried by `scripts/rename.sh`); the browser cannot read
+  server environment, so update the `serviceName` literal in
+  `src/hooks.client.ts` if the override differs. `OTEL_*` is
+  read and validated by spectro at startup and deliberately not
+  declared in `src/env.ts`.
+- **Relay fail-closed.** Neither `relayAuth` nor
+  `allowAnonymousRelay` is set: browser telemetry is rejected
+  and dropped until the app chooses — `503`
+  (`relay_unavailable`) with no endpoint, `403`
+  (`relay_auth_not_configured`) with one, each with a warn-once
+  stderr line and diagnostics counters the template does not
+  expose. Session apps write `relayAuth` validating their own
+  session (example shape in `src/instrumentation.server.ts`;
+  no fake auth ships). Public sites with no sessions may opt
+  in with `allowAnonymousRelay: true` after reading spectro's
+  relay-security documentation (`docs/relay-security.md` in
+  the spectro-js repository). Set exactly one; auth wins if
+  both are set.
+- **Vercel/serverless is unverified** upstream and in this
+  template. spectro 0.1.0 is verified with SvelteKit 3.5.2 +
+  `adapter-node`; verify telemetry arrives from your own
+  Vercel deployment before relying on it there.
 
-Until then, keep server logging structured and minimal, and never log
-secrets, tokens, or request bodies.
+Never log secrets, tokens, or request bodies; spectro redacts
+before export, but that is a safety net, not a licence.
