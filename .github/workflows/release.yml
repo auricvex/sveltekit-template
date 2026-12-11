@@ -254,6 +254,9 @@ jobs:
       # would bloat the template and enter the licence/audit
       # gates). Bump deliberately; check the registry first.
       VERCEL_CLI_VERSION: '69.0.0'
+      # The CLI reads VERCEL_TOKEN from the environment; never
+      # pass it as a --token argument, where it would be visible
+      # in the process list and echoed command lines.
       # Only the token is a secret. Org/project IDs are plain
       # identifiers naming the Vercel team/project, so they live
       # in variables: visible in settings, debuggable in logs,
@@ -299,17 +302,17 @@ jobs:
 
       - name: Pull production project settings and env
         if: steps.vercel-config.outputs.configured == 'true'
-        run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+        run: vercel pull --yes --environment=production
 
       - name: Build for production
         if: steps.vercel-config.outputs.configured == 'true'
-        run: vercel build --prod --token="$VERCEL_TOKEN"
+        run: vercel build --prod
 
       - name: Deploy the prebuilt output to production
         id: deploy
         if: steps.vercel-config.outputs.configured == 'true'
         run: |
-          url=$(vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN" | tail -n 1)
+          url=$(vercel deploy --prebuilt --prod | tail -n 1)
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "Deployed: $url"
           {
@@ -334,5 +337,5 @@ jobs:
             fi
             sleep 5
           done
-          echo "::error::Post-deploy smoke check failed: ${DEPLOY_URL}/health did not return 200 ok. The deploy may need rollback."
+          echo "::error::Post-deploy smoke check failed: ${DEPLOY_URL}/health did not return 200 ok. The deployment is already live and the GitHub Release and GHCR image are already published; recover by rolling back in Vercel or re-running this deploy job."
           exit 1

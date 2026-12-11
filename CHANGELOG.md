@@ -115,6 +115,12 @@ How to use this file:
 
 ### Fixed
 
+- Vercel deploy hardening from review: the CLI token is read
+  from the `VERCEL_TOKEN` environment variable instead of
+  `--token` arguments (visible in process lists and echoed
+  command lines); smoke-check failure semantics, Deployment
+  Protection 401 caveat, Vercel Node.js 22.x pin, and
+  first-release `production` environment creation documented.
 - Review follow-ups: dev compose port binds to localhost only,
   `/health` answers `Cache-Control: no-store`, release workflow
   rejects tags not contained in `main` and documents exactly what

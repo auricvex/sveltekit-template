@@ -227,8 +227,10 @@ To enable it in your project:
 
 1. Create the Vercel project (framework preset SvelteKit;
    install command `bun install --frozen-lockfile`, build
-   command `bun run build`). `vercel.json` pins the function
-   region to `sin1` — change it to yours.
+   command `bun run build`, Node.js version 22.x, matching
+   the adapter's pinned `nodejs22.x` function runtime).
+   `vercel.json` pins the function region to `sin1` — change
+   it to yours.
 2. Set the runtime environment variables in Vercel, above all
    `API_BASE_URL` (or `API_STUB=true`): production startup
    fails fast with neither, by design.
@@ -249,10 +251,21 @@ To enable it in your project:
 The deploy job uses the official Vercel CLI pinned in the
 workflow (`pull` → `build --prod` → `deploy --prebuilt --prod`),
 puts the deployment URL in the job summary, and fails if
-`/health` does not answer ok. Note the live deploy path is
-unverified in the template itself — it has no Vercel project
-or configuration; your first tagged release is its first real
-run.
+`/health` does not answer ok. A failed smoke check does not
+undo anything: by then the deployment is already live and the
+GitHub Release and GHCR image are already published, so
+recovery is manual — roll back in Vercel, or fix the cause
+and re-run the deploy job. One false-alarm cause: Vercel
+Deployment Protection (SSO) on the deployment URL makes
+`/health` answer 401 to the unauthenticated probe, failing
+the smoke check on a healthy deploy — disable protection
+for production, or expect that failure. Note the live deploy
+path is unverified in the template itself — it has no Vercel
+project or configuration; your first tagged release is its
+first real run. That first real (non-dry-run) release also
+creates the `production` GitHub environment even if Vercel
+is unconfigured (the deploy job runs and skips with a
+warning); that is harmless, and `dry_run` creates nothing.
 
 ## Observability
 

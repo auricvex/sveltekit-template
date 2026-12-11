@@ -373,10 +373,25 @@ stay.
   `VERCEL_PROJECT_ID` variables → skip with a warning (the
   template has no Vercel project); some but not all → fail.
   Only the token is a secret; the IDs are identifiers and
-  stay in variables, never secrets. Never make the skip silent or the
+  stay in variables, never secrets. The CLI reads the token
+  from the `VERCEL_TOKEN` environment variable — never pass
+  it as a `--token` argument (process list, echoed command
+  lines). Never make the skip silent or the
   partial case pass. Consumers keep the Vercel project free
   of any Git auto-deploy link so the tag is the only trigger,
-  and set `API_BASE_URL` in Vercel (production fail-fast).
+  pin the Vercel project's Node.js version to 22.x (matching
+  the adapter's `nodejs22.x` runtime), and set
+  `API_BASE_URL` in Vercel (production fail-fast). A failed
+  post-deploy smoke check undoes nothing: the deployment is
+  already live and the Release/GHCR image already published;
+  recovery is a manual Vercel rollback or re-running the
+  deploy job. Deployment Protection/SSO on the deployment
+  URL makes `/health` answer 401 and fails the smoke check
+  on a healthy deploy — consumers disable it for production
+  or expect that failure. The first real (non-dry-run)
+  release creates the `production` GitHub environment even
+  when Vercel is unconfigured (job runs, skips with a
+  warning); harmless, and `dry_run` creates nothing.
   `vercel.json` pins region `sin1`; consumers change it.
   `dry_run` verifies the version match, gate, build, and notes
   extraction and pushes/creates/deploys nothing — it skips
