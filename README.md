@@ -219,9 +219,10 @@ deploy job entirely; it does not prove the image builds or the
 deploy works. No npm publish.
 
 The Vercel deploy runs only when configured. With none of the
-secrets set it skips with a warning (the template itself has no
-Vercel project, so its releases stay green); with only some set
-it fails — partial configuration is a mistake, not an opt-out.
+configuration set it skips with a warning (the template itself
+has no Vercel project, so its releases stay green); with only
+some set it fails — partial configuration is a mistake, not an
+opt-out.
 To enable it in your project:
 
 1. Create the Vercel project (framework preset SvelteKit;
@@ -234,22 +235,24 @@ To enable it in your project:
 3. Do not connect the Git repository in Vercel (or disconnect
    it: Project → Settings → Git → Disconnect), so pushes
    never deploy and the tag is the only deploy trigger.
-4. Add three secrets, repository-level or scoped to the
-   `production` GitHub environment (which the deploy job
-   uses; add protection rules there if you want an approval
-   gate): `VERCEL_TOKEN` (a Vercel access token, scoped to
-   your team, with an expiry you rotate), `VERCEL_ORG_ID`,
-   and `VERCEL_PROJECT_ID` (identifiers from the project's
-   `.vercel/project.json` after `vercel link`, or the Vercel
-   dashboard — stored as secrets for one setup path, though
-   they are not themselves sensitive).
+4. Configure the deploy job, repository-level or scoped to
+   the `production` GitHub environment (which the job uses;
+   add protection rules there if you want an approval gate):
+   one secret, `VERCEL_TOKEN` (a Vercel access token, scoped
+   to your team, with an expiry you rotate), and two
+   variables, `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`. The
+   IDs are plain identifiers from the project's
+   `.vercel/project.json` after `vercel link` (or the Vercel
+   dashboard), not credentials, so they live in variables —
+   visible and debuggable — not secrets.
 
 The deploy job uses the official Vercel CLI pinned in the
 workflow (`pull` → `build --prod` → `deploy --prebuilt --prod`),
 puts the deployment URL in the job summary, and fails if
 `/health` does not answer ok. Note the live deploy path is
 unverified in the template itself — it has no Vercel project
-or secrets; your first tagged release is its first real run.
+or configuration; your first tagged release is its first real
+run.
 
 ## Observability
 

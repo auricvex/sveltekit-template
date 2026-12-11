@@ -369,9 +369,11 @@ stay.
   `environment: production`, CLI pinned in the workflow, not a
   devDependency, post-deploy `/health` smoke check). Tag =
   release = deploy. The deploy is config-gated: no
-  `VERCEL_TOKEN`/`VERCEL_ORG_ID`/`VERCEL_PROJECT_ID` secrets →
-  skip with a warning (the template has no Vercel project);
-  some but not all → fail. Never make the skip silent or the
+  `VERCEL_TOKEN` secret / `VERCEL_ORG_ID` /
+  `VERCEL_PROJECT_ID` variables → skip with a warning (the
+  template has no Vercel project); some but not all → fail.
+  Only the token is a secret; the IDs are identifiers and
+  stay in variables, never secrets. Never make the skip silent or the
   partial case pass. Consumers keep the Vercel project free
   of any Git auto-deploy link so the tag is the only trigger,
   and set `API_BASE_URL` in Vercel (production fail-fast).

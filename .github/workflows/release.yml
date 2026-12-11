@@ -1,13 +1,13 @@
 name: Release
 
 # A release is a GitHub Release with notes from CHANGELOG.md, the
-# release container image on GHCR, and — when the Vercel secrets
-# are configured — a Vercel production deployment (the
+# release container image on GHCR, and — when Vercel is
+# configured — a Vercel production deployment (the
 # deploy-vercel job below): tag = release = deploy. No npm
 # publish (this is an app template, not a library). Without the
-# Vercel secrets the deploy job skips with a loud warning, so the
-# template's own releases stay green; partially configured
-# secrets fail, because that is a mistake, not an opt-out. See
+# Vercel configuration the deploy job skips with a loud warning,
+# so the template's own releases stay green; partial
+# configuration fails, because that is a mistake, not an opt-out. See
 # README "Releasing" for the consumer setup.
 #
 # Cut a release by bumping "version" in package.json, renaming the
@@ -228,8 +228,8 @@ jobs:
   # Tag = release = deploy: after the GitHub Release and GHCR
   # image, deploy the same commit to Vercel production. Skipped
   # entirely on dry_run (job-level if, so the production
-  # environment is not even referenced). Without Vercel secrets
-  # the job warns and succeeds — the template itself has no
+  # environment is not even referenced). Without Vercel
+  # configuration the job warns and succeeds — the template itself has no
   # Vercel project — but partial configuration fails loudly.
   deploy-vercel:
     name: Deploy (Vercel production)
@@ -240,8 +240,9 @@ jobs:
     # Read-only: the deploy writes to Vercel, never to this repo.
     permissions:
       contents: read
-    # Secrets may be scoped to this environment instead of the
-    # repository; consumers may add protection rules (e.g.
+    # The token secret and ID variables may be scoped to this
+    # environment instead of the repository; consumers may add
+    # protection rules (e.g.
     # required reviewers) here without touching the workflow.
     environment: production
     # Never cancel a deployment halfway.
@@ -253,9 +254,13 @@ jobs:
       # would bloat the template and enter the licence/audit
       # gates). Bump deliberately; check the registry first.
       VERCEL_CLI_VERSION: '69.0.0'
+      # Only the token is a secret. Org/project IDs are plain
+      # identifiers naming the Vercel team/project, so they live
+      # in variables: visible in settings, debuggable in logs,
+      # and not mistaken for credentials needing rotation.
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
     steps:
       # Never echo secret values; only which names are missing.
       - name: Check Vercel configuration
@@ -269,10 +274,10 @@ jobs:
             echo "configured=true" >> "$GITHUB_OUTPUT"
           elif [ "$missing" = " VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID" ]; then
             echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Vercel deploy skipped: secrets not configured (VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID). See README Releasing."
-            echo "### Vercel deploy skipped: secrets not configured" >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::Vercel deploy skipped: not configured (VERCEL_TOKEN secret, VERCEL_ORG_ID/VERCEL_PROJECT_ID variables). See README Releasing."
+            echo "### Vercel deploy skipped: not configured" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "::error::Vercel deploy partially configured; missing secret(s):$missing. Set all three or none."
+            echo "::error::Vercel deploy partially configured; missing:$missing. Set all three (token secret + org/project variables) or none."
             exit 1
           fi
 

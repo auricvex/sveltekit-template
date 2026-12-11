@@ -26,12 +26,13 @@ How to use this file:
   The release workflow's `deploy-vercel` job runs the pinned
   official Vercel CLI (`pull` → `build --prod` → `deploy
 --prebuilt --prod`, then a `/health` smoke check) when
-  `VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID`
-  secrets are configured; with none set it skips with a
+  `VERCEL_TOKEN` secret and `VERCEL_ORG_ID` /
+  `VERCEL_PROJECT_ID` variables are configured; with none
+  set it skips with a
   warning, with only some set it fails. `dry_run` skips the
   job entirely. `vercel.json` pins the function region to
   `sin1`. The live deploy path is unverified in the template
-  (no Vercel project/secrets); see README "Releasing" for
+  (no Vercel project/configuration); see README "Releasing" for
   consumer setup.
 
 - Docker integration: `docker/app/Dockerfile` with dev and
