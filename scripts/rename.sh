@@ -15,8 +15,10 @@
 #   <current-name> -> <new-kebab-name>
 #   github:<old-owner>/ and github.com/<old-owner>/ -> new owner
 #
-# What it does not rename: the "author" field in package.json and
-# the commit-author rule in AGENTS.md name the template author.
+# What it does not rename: identity. The "author" field in
+# package.json, the commit-author rule in AGENTS.md, the contact
+# email in CODE_OF_CONDUCT.md and SECURITY.md, and the copyright
+# holder in LICENSE-MIT / LICENSE-APACHE name the template author.
 # Edit those to your own name/email if you are not them.
 #
 # Run it right after creating your project from the template, then
@@ -99,7 +101,9 @@ if [ -n "$NEW_OWNER" ] && [ "$NEW_OWNER" != "$OLD_OWNER" ]; then
 	fi
 fi
 
-echo "Done. If you are not the template author, also update the \"author\""
-echo "field in package.json and the commit-author rule in AGENTS.md."
+echo "Done. If you are not the template author, also update identity:"
+echo "the \"author\" field in package.json, the commit-author rule in"
+echo "AGENTS.md, the contact email in CODE_OF_CONDUCT.md / SECURITY.md,"
+echo "and the copyright holder in LICENSE-MIT / LICENSE-APACHE."
 echo "Run 'bun run lint && bun run check && bun run test:unit && bun run build'"
 echo "to verify, then commit the rename."

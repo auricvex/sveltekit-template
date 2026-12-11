@@ -11,7 +11,7 @@ the rules there bind humans and AI agents alike.
 2. Clone your fork: `git clone https://github.com/<you>/sveltekit-template.git`
 3. Create a branch: `git checkout -b my-change`
 4. Make your changes.
-5. Push and open a pull request against `main`.
+5. Push and open a pull request against `main`, filling in the PR template.
 
 ## Development setup
 
@@ -26,12 +26,14 @@ The full verification gate — the same one CI runs — is:
 just ci      # lint, check, licences, unit + component, build, e2e
 ```
 
-Bare `just` lists every recipe. CI runs the gate in two parallel
-jobs (Quality and Test); a weekly workflow audits dependencies
-(production is a hard gate, the full tree is reported), and
-Dependabot groups minor+patch updates into one weekly PR per
-ecosystem. Every GitHub Action is pinned to a full commit SHA —
-keep it that way when editing workflows.
+Bare `just` lists every recipe. CI runs the gate in three parallel
+jobs (Quality, Test, and Docker); a weekly workflow audits
+dependencies (production is a hard gate at every severity, the
+full tree at high+ with named, expiring exceptions, moderate
+findings reported), and Dependabot groups minor+patch updates into
+one weekly PR per ecosystem (`bun`, `github-actions`, `docker`).
+Every GitHub Action is pinned to a full commit SHA — keep it that
+way when editing workflows.
 
 ## Code guidelines
 
@@ -55,3 +57,8 @@ keep it that way when editing workflows.
   the allowlist needs a documented reason in the same commit.
 - **Security problems** — never a public issue; use private
   vulnerability reporting (see [SECURITY.md](SECURITY.md)).
+
+## License
+
+Contributions are made under the same dual license as the project:
+MIT or Apache-2.0, at the user's option.

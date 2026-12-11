@@ -262,13 +262,18 @@ stay.
   GitHub private vulnerability reporting). Never open a public
   issue for a security problem, and never paste a secret into
   an issue, PR, or log to demonstrate one.
+- **Workflow dispatch inputs are not secret** — they are visible
+  in the run UI and logs. Secrets live in GitHub secrets (or the
+  `production` environment) and reach steps as environment
+  variables, never as dispatch inputs or command-line arguments.
 
 ## 9. Dependency policy
 
 - `bun.lock` is committed and CI installs `--frozen-lockfile`:
   resolution changes are reviewed diffs, never CI surprises.
 - Dependabot (weekly) groups minor+patch updates into one PR per
-  ecosystem (`bun`, `github-actions`); majors arrive individually
+  ecosystem (`bun`, `github-actions`, `docker` for the base-image
+  pins in `docker/app/Dockerfile`); majors arrive individually
   for a human to read. Commit prefixes: `deps` / `ci` with scope.
 - **Licences are allowlisted** (`scripts/check-licenses.mjs`,
   run by `just licenses` and CI): every installed package —

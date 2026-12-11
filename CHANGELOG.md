@@ -22,6 +22,18 @@ How to use this file:
 
 ### Added
 
+- `.gitattributes` pinning LF line endings (`* text=auto eol=lf`),
+  a CI badge and Contributing/Security pointers in the README, and
+  a licence line in CONTRIBUTING — standards synced from the
+  maintainer's other templates. Docs corrected where they had
+  drifted from the repository: CONTRIBUTING and the justfile
+  header now describe CI's three jobs and the audit tiers as they
+  are, AGENTS.md lists the `docker` Dependabot ecosystem and the
+  dispatch-inputs-are-not-secret rule, and the rename docs cover
+  every identity field `scripts/rename.sh` deliberately leaves
+  alone (author, commit-author rule, CoC/SECURITY contact email,
+  licence copyright) plus the justfile/compose names it does
+  rewrite.
 - Vercel production deploy on release: tag = release = deploy.
   The release workflow's `deploy-vercel` job runs the pinned
   official Vercel CLI (`pull` → `build --prod` → `deploy
