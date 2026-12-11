@@ -22,6 +22,23 @@ How to use this file:
 
 ### Added
 
+- Observability via `@auricvex/spectro` 0.1.0 (with the
+  `@opentelemetry/api` peer): server `init()` in
+  `src/instrumentation.server.ts`, spectro `handle`/`handleError`
+  first in `sequence` in `src/hooks.server.ts`, browser `init()` +
+  `handleError` in `src/hooks.client.ts`, SvelteKit native tracing
+  enabled in `vite.config.ts`, `errorId` on `App.Error`, and
+  `spectroNavigation` in the root layout for exact route patterns.
+  Console-only by default — with no `OTEL_EXPORTER_OTLP_ENDPOINT`
+  nothing is exported (one startup log line says so; no localhost
+  default). Endpoint, secret headers
+  (`OTEL_EXPORTER_OTLP_HEADERS`, server environment only), and the
+  `OTEL_SERVICE_NAME` override are documented in `.env.example`
+  and README "Observability"; `OTEL_*` is spectro's surface and
+  is deliberately not declared in `src/env.ts`. Vercel/serverless
+  behaviour is unverified upstream and in the template;
+  adapter-node is the verified shape.
+
 - Vercel production deploy on release: tag = release = deploy.
   The release workflow's `deploy-vercel` job runs the pinned
   official Vercel CLI (`pull` → `build --prod` → `deploy
@@ -71,6 +88,15 @@ How to use this file:
 
 ### Security
 
+- Browser-telemetry relay is fail-closed as shipped: neither
+  `relayAuth` nor `allowAnonymousRelay` is set, so browser
+  telemetry is rejected (`503` with no endpoint, `403`
+  `relay_auth_not_configured` with one; warn-once on stderr) until
+  the consuming app deliberately chooses session-validating
+  `relayAuth` or, for a public site with no sessions,
+  `allowAnonymousRelay: true`. No fake auth ships in the template.
+  CSP was not loosened: the browser posts to the same-origin
+  relay under the existing `connect-src 'self'`.
 - Stub data is explicit opt-in (`API_STUB=true`) and bannered in the
   UI; production refuses to start when neither `API_BASE_URL` nor
   `API_STUB=true` is configured, instead of silently serving example

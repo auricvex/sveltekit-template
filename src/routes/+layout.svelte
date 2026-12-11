@@ -1,5 +1,7 @@
 <script lang="ts">
 	import './layout.css';
+	import { afterNavigate, beforeNavigate } from '$app/navigation';
+	import { spectroNavigation } from '@auricvex/spectro/sveltekit/client';
 	import { ModeWatcher, userPrefersMode } from 'mode-watcher';
 	import { Toaster } from 'svelte-sonner';
 	import AppSidebar from '#lib/components/shell/app-sidebar.svelte';
@@ -8,6 +10,13 @@
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
+
+	// Exact SvelteKit route patterns (e.g. /items/[id]) for browser
+	// navigation events and fetch spans, instead of normalized
+	// concrete paths. Optional upstream and idempotent across
+	// layout remounts/HMR; without it spectro falls back to
+	// normalized paths and nothing else changes.
+	spectroNavigation(beforeNavigate, afterNavigate);
 
 	// Browser-chrome colors matching the neutral background tokens;
 	// ModeWatcher rewrites the meta to the resolved mode.

@@ -15,6 +15,9 @@ bring your own backend and identity, the template stays frontend-only.
 - Tailwind CSS v4 + shadcn-svelte (style `lyra`, base color `neutral`,
   Phosphor icons), Plus Jakarta Sans + JetBrains Mono
 - Dark mode via mode-watcher, toasts via svelte-sonner
+- Observability via `@auricvex/spectro` (OpenTelemetry traces,
+  logs, metrics over OTLP), console-only until an endpoint is
+  configured; browser telemetry relay fail-closed by default
 - Vitest (server unit + browser-component) and Playwright e2e
 - ESLint + Prettier, warnings fatal; lefthook pre-commit hooks
 - `just` as the single task entry point (see the justfile)
@@ -83,18 +86,20 @@ for the dependency and CI/CD policy.
 
 ## Layout
 
-| Path                        | Role                                                            |
-| --------------------------- | --------------------------------------------------------------- |
-| `src/routes/`               | Pages. `/` overview, `/items` the example feature               |
-| `src/lib/components/shell/` | Sidebar, top bar with breadcrumb, theme toggle, nav model       |
-| `src/lib/components/ui/`    | Vendored shadcn-svelte components (CLI-owned, do not hand-edit) |
-| `src/lib/server/api/`       | Typed API client + services — the backend boundary              |
-| `src/lib/items/`            | Example-slice types, logic, and table component                 |
-| `src/env.ts`                | Environment variable definitions and validation                 |
-| `src/hooks.server.ts`       | Startup config check and baseline security headers              |
-| `tests/`                    | Playwright e2e specs                                            |
-| `src/routes/health/`        | Liveness endpoint for container healthchecks (keep it)          |
-| `docker/app/`               | Dockerfile (dev + release targets) and dev compose stack        |
+| Path                            | Role                                                            |
+| ------------------------------- | --------------------------------------------------------------- |
+| `src/routes/`                   | Pages. `/` overview, `/items` the example feature               |
+| `src/lib/components/shell/`     | Sidebar, top bar with breadcrumb, theme toggle, nav model       |
+| `src/lib/components/ui/`        | Vendored shadcn-svelte components (CLI-owned, do not hand-edit) |
+| `src/lib/server/api/`           | Typed API client + services — the backend boundary              |
+| `src/lib/items/`                | Example-slice types, logic, and table component                 |
+| `src/env.ts`                    | Environment variable definitions and validation                 |
+| `src/hooks.server.ts`           | spectro handle (first), startup check, security headers         |
+| `src/instrumentation.server.ts` | spectro server `init()`; relay auth choice lives here           |
+| `src/hooks.client.ts`           | spectro browser `init()` + client `handleError`                 |
+| `tests/`                        | Playwright e2e specs                                            |
+| `src/routes/health/`            | Liveness endpoint for container healthchecks (keep it)          |
+| `docker/app/`                   | Dockerfile (dev + release targets) and dev compose stack        |
 
 ## The API boundary
 
@@ -155,7 +160,8 @@ and re-run the gate instead of accepting the registry pin.
 
 ## Security headers
 
-Every response carries baseline headers from `src/hooks.server.ts`
+Every application response carries baseline headers from
+`src/hooks.server.ts`
 (`X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`,
 `Permissions-Policy`), and SvelteKit emits a Content-Security-Policy
 configured in `vite.config.ts` (`default-src 'self'`, nonces/hashes
@@ -269,9 +275,115 @@ warning); that is harmless, and `dry_run` creates nothing.
 
 ## Observability
 
-See [docs/observability.md](docs/observability.md) for the planned
-OpenTelemetry wiring. It is a recipe, not a dependency, until the
-library it uses is published.
+`@auricvex/spectro` collects traces, logs, and metrics over
+OTLP/HTTP, server and browser, with redaction before export. The
+wiring is three files plus native tracing in `vite.config.ts`
+(`tracing: { server: true }`, which spectro's providers serve —
+it never duplicates SvelteKit's own spans):
+
+- `src/instrumentation.server.ts` — server `init()`. Endpoint and
+  credentials come from the server environment only (below),
+  never from code.
+- `src/hooks.server.ts` — spectro's `handle` runs first in
+  `sequence(spectroHandle, appHandle)`, so relay interception and
+  request timing wrap the application chain; its `handleError`
+  records failures and returns a generic message plus an
+  `errorId` (declared on `App.Error`) users can quote. Relay
+  requests bypass the application handle — including its security
+  headers — and are answered by spectro itself.
+- `src/hooks.client.ts` — browser `init()` (navigation, Web
+  Vitals, errors, fetch spans) posting to the same-origin relay
+  at `/__spectro` by default, so the existing CSP
+  `connect-src 'self'` already covers it; no directive was
+  loosened. The root layout also wires `spectroNavigation` so
+  navigation events carry exact route patterns (`/items/[id]`)
+  instead of normalized paths. The browser configuration has no
+  credential fields at all: upstream credentials exist only in
+  the server environment.
+
+**Off by default, honestly.** With no endpoint configured,
+spectro exports nothing, never defaults to a localhost
+collector, and logs exactly one line at startup:
+`spectro: no OTLP endpoint configured — telemetry is
+console-only and is NOT being exported`. To export, set in the
+server environment (see `.env.example`):
+
+```bash
+OTEL_EXPORTER_OTLP_ENDPOINT=https://otel.example.com  # base URL; /v1/* appended
+OTEL_EXPORTER_OTLP_HEADERS=x-api-key=<your-key>       # SECRET, server only
+OTEL_SERVICE_NAME=my-service                          # optional override
+```
+
+`OTEL_EXPORTER_OTLP_HEADERS` is a secret: server environment
+only, never client code or a public env var. These variables
+are read and validated by spectro at startup (a malformed
+endpoint fails startup, naming the field) and are deliberately
+not declared in `src/env.ts` — one owner for the `OTEL_*`
+surface, no second definition to drift. The service name
+defaults to the project name in both
+`src/instrumentation.server.ts` and `src/hooks.client.ts`, so
+`scripts/rename.sh` carries it; explicit config wins over
+`OTEL_*` in spectro, so the server file reads
+`OTEL_SERVICE_NAME` itself as the override. The browser cannot
+read server environment: if you set `OTEL_SERVICE_NAME` to
+something other than the placeholder, update the client literal
+to match, or browser and server telemetry report different
+services.
+
+**The browser relay is fail-closed as shipped.** Neither
+`relayAuth` nor `allowAnonymousRelay` is set in
+`src/instrumentation.server.ts`, so until you choose, browser
+telemetry is rejected and dropped (server telemetry is
+unaffected). Exactly how that shows up: with no endpoint,
+relay requests answer `503` (`relay_unavailable`) and spectro
+warns once on stderr that the relay has nowhere to forward;
+with an endpoint but no auth choice, spectro warns once on
+stderr when the relay handler is first created (first relay
+request) that the relay is fail-closed, and relay requests
+answer `403` (`relay_auth_not_configured`). Rejections are also
+counted in spectro diagnostics (`relayRequests` /
+`relayRejected`), which the template does not expose on an
+endpoint — the stderr warning and the relay status are the
+operator-visible signal. Choosing:
+
+- **App with sessions:** set `relayAuth` in
+  `src/instrumentation.server.ts` validating your session
+  properly (signature, expiry, revocation) and returning
+  `false` to reject or `{ subjectId }` with an opaque user ID
+  to accept. That callback is application code you write — this
+  template has no auth to call, so only the example shape is
+  documented there, not running code. `relayAuth` is the only
+  auth point for relay traffic: relay requests bypass
+  application hooks, so no session hook has run before it, and
+  spectro never derives identity from cookies itself.
+- **Public site with no sessions:** opt in with the one line
+  `allowAnonymousRelay: true`. Anyone who can reach the site
+  can then submit browser telemetry; rate limits, validation,
+  redaction, and canonicalization bound abuse but do not
+  prevent forged telemetry or upstream cost. Read spectro's
+  relay-security documentation (in the
+  [spectro-js repository](https://github.com/auricvex/spectro-js),
+  `docs/relay-security.md`) before enabling it.
+
+Set exactly one of the two: if both are set, `relayAuth` wins
+and anonymous mode is ignored. One deployment trap either way:
+the relay requires the request `Origin` to match the origin
+SvelteKit sees for the request, so adapter-node deployments
+must set `ORIGIN` to the public origin (or configure the
+protocol/host headers correctly behind a proxy) — adapter-node
+otherwise assumes `https`, and relay requests then fail with
+`403` (`origin_rejected`) even after an auth choice is made.
+
+**Honest limits.** spectro 0.1.0 is verified upstream with
+SvelteKit 3.5.2 + `adapter-node`; **Vercel/serverless behaviour
+is unverified upstream and in this template** (which has no
+Vercel project) — flush-on-shutdown and signal assumptions may
+differ there, so verify telemetry actually arrives from your
+own Vercel deployment before relying on it, and set the
+`OTEL_*` variables in Vercel's server environment if you do.
+The Docker/adapter-node path is the verified shape. See
+[docs/observability.md](docs/observability.md) for the short
+version and pointers.
 
 ## License
 

@@ -8,6 +8,18 @@ import { parseApiStub, validateApiBaseUrl } from './lib/server/api/config.js';
  * with a clear error instead of surfacing as a confusing fetch
  * failure later. Validation messages never echo the configured
  * value, which may contain credentials.
+ *
+ * The `OTEL_*` observability variables are deliberately NOT
+ * declared here. spectro owns that configuration surface: it
+ * reads `OTEL_EXPORTER_OTLP_ENDPOINT`,
+ * `OTEL_EXPORTER_OTLP_HEADERS`, and `OTEL_SERVICE_NAME` from the
+ * server environment at `init()` in
+ * `src/instrumentation.server.ts` and validates them there,
+ * failing startup and naming the field on a malformed value.
+ * Declaring them here too would create a second, divergent
+ * definition of the same variables (and a second place a secret
+ * header value could be handled), for no extra safety. See
+ * `.env.example` for the operator-facing list.
  */
 export const variables = defineEnvVars({
 	API_BASE_URL: {

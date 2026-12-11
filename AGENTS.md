@@ -28,6 +28,12 @@ and anything that is not here is still open.
 - **Backend error text never reaches users.** `ApiError` messages
   are generic; backend detail stays in `ApiError.detail` and
   server-side logs. Env validation errors never echo values.
+- **Observability is spectro, off until configured, relay
+  fail-closed.** No endpoint = console-only with one startup log
+  line, never a localhost default. The browser relay ships with
+  neither `relayAuth` nor `allowAnonymousRelay`; opening it is a
+  deliberate, documented choice (§8), never a drive-by.
+  `OTEL_EXPORTER_OTLP_HEADERS` is a server-only secret.
 - **`src/lib/components/ui/` is vendored, CLI-owned output.**
   Never hand-edit it; add or update components with
   `bunx shadcn-svelte add <component>`, then check
@@ -74,7 +80,10 @@ src/lib/components/ui/      Vendored shadcn-svelte (CLI-owned).
 src/lib/server/api/         Typed API client + services. Server only.
 src/lib/items/              Example-slice types, logic, table.
 src/env.ts                  Env definitions and validation.
-src/hooks.server.ts         Startup config check, security headers.
+src/instrumentation.server.ts  spectro server init + relay choice.
+src/hooks.server.ts         spectro handle first, then app handle:
+                            startup check, security headers.
+src/hooks.client.ts         spectro browser init + handleError.
 tests/                      Playwright e2e specs.
 scripts/                    rename.sh, check-licenses.mjs.
 ```
@@ -108,6 +117,20 @@ where credentials, base URLs, and backend error detail live.
   options are all in the `sveltekit()` call. Do not add a
   `svelte.config.js` expecting it to be read — it will be ignored
   silently, which is the worst kind of configuration.
+- **Observability wiring is three files, one owner per surface.**
+  spectro server `init()` lives only in
+  `src/instrumentation.server.ts` (the only place relay auth is
+  configured — there is no handle factory), browser `init()` only
+  in `src/hooks.client.ts`, and native tracing
+  (`tracing: { server: true }`) in `vite.config.ts` must stay in
+  agreement with spectro's `sveltekit.nativeTracing` (default
+  true). `OTEL_*` variables are spectro's surface: read and
+  validated by spectro at startup, deliberately not declared in
+  `src/env.ts`, so the same variable never has two definitions.
+  The service-name placeholder is the project name in both init
+  files (rename carries both); `OTEL_SERVICE_NAME` overrides the
+  server only, because the browser cannot read server env — if
+  it differs, the client literal must be updated to match.
 
 ## 3. Pinned stack
 
@@ -115,19 +138,20 @@ Versions are pinned in `package.json` ranges and resolved exactly
 in `bun.lock`; CI installs `--frozen-lockfile`. The table is the
 intent; the lockfile is the truth.
 
-| Piece           | Choice                                              |
-| --------------- | --------------------------------------------------- |
-| Framework       | SvelteKit 3 + Svelte 5 (runes), TypeScript strict   |
-| Adapter         | `ADAPTER=vercel` (default, `nodejs22.x`) or `node`  |
-| Package manager | Bun (CI pins 1.4.5; `engines.bun >= 1.3.14`)        |
-| Styling         | Tailwind CSS v4 (`@tailwindcss/vite`)               |
-| Components      | shadcn-svelte, style `lyra`, base color `neutral`   |
-| Icons / fonts   | Phosphor; Plus Jakarta Sans + JetBrains Mono        |
-| Theme / toasts  | mode-watcher; svelte-sonner                         |
-| Tests           | Vitest (server + browser-component), Playwright e2e |
-| Lint / format   | ESLint (warnings fatal), Prettier (tabs, width 100) |
-| Hooks           | lefthook (pre-commit lint, conventional commit-msg) |
-| Task runner     | `just` (justfile is the single entry point)         |
+| Piece           | Choice                                                |
+| --------------- | ----------------------------------------------------- |
+| Framework       | SvelteKit 3 + Svelte 5 (runes), TypeScript strict     |
+| Adapter         | `ADAPTER=vercel` (default, `nodejs22.x`) or `node`    |
+| Package manager | Bun (CI pins 1.4.5; `engines.bun >= 1.3.14`)          |
+| Styling         | Tailwind CSS v4 (`@tailwindcss/vite`)                 |
+| Components      | shadcn-svelte, style `lyra`, base color `neutral`     |
+| Icons / fonts   | Phosphor; Plus Jakarta Sans + JetBrains Mono          |
+| Theme / toasts  | mode-watcher; svelte-sonner                           |
+| Observability   | `@auricvex/spectro` 0.1.0 + `@opentelemetry/api` peer |
+| Tests           | Vitest (server + browser-component), Playwright e2e   |
+| Lint / format   | ESLint (warnings fatal), Prettier (tabs, width 100)   |
+| Hooks           | lefthook (pre-commit lint, conventional commit-msg)   |
+| Task runner     | `just` (justfile is the single entry point)           |
 
 Known traps, learned the hard way:
 
@@ -240,11 +264,43 @@ stay.
 
 ## 8. Security
 
-- **Headers on every response** from `hooks.server.ts`:
-  `X-Content-Type-Options: nosniff`,
+- **Headers on every application response** from
+  `hooks.server.ts`: `X-Content-Type-Options: nosniff`,
   `Referrer-Policy: strict-origin-when-cross-origin`,
   `X-Frame-Options: DENY`, `Permissions-Policy` with camera,
-  microphone, and geolocation off.
+  microphone, and geolocation off. The one deliberate exception
+  is spectro relay traffic (`/__spectro/v1/*`): spectro runs
+  first in `sequence` and answers relay requests itself
+  (`application/json`, `cache-control: no-store`), bypassing
+  application hooks entirely — telemetry must not depend on
+  application hook health. That is also why `relayAuth` is the
+  only auth point for relay traffic.
+- **Browser telemetry relay is fail-closed by default.** As
+  shipped, neither `relayAuth` nor `allowAnonymousRelay` is set
+  in `src/instrumentation.server.ts`: with no endpoint the relay
+  answers `503`, with an endpoint it answers `403`
+  (`relay_auth_not_configured`), each with a warn-once stderr
+  line; browser telemetry is dropped until a choice is made.
+  Session apps implement `relayAuth` validating their own
+  session (application code; the template has no auth and ships
+  no fake). `allowAnonymousRelay: true` is only for public sites
+  with no sessions, after reading spectro's relay-security
+  docs: anyone reachable can then submit telemetry, and the
+  relay's limits bound abuse rather than prevent forged
+  telemetry or upstream cost. Never set both (auth wins,
+  anonymous is ignored — a silent no-op option is a trap), and
+  never weaken this default in the template itself. The relay
+  also requires request `Origin` to match the origin SvelteKit
+  sees: adapter-node deployments need `ORIGIN` set to the
+  public origin (or correct protocol/host headers), or relay
+  requests fail `403` (`origin_rejected`) regardless of auth.
+- **OTLP credentials are server-only.** The endpoint comes from
+  `OTEL_EXPORTER_OTLP_ENDPOINT` and credentials from
+  `OTEL_EXPORTER_OTLP_HEADERS`, both server environment only.
+  The browser config has no credential fields; do not add one,
+  do not put headers in a public env var, and do not loosen CSP
+  `connect-src` for telemetry — the browser posts to the
+  same-origin relay, already covered by `'self'`.
 - **CSP in `vite.config.ts`** (`default-src 'self'`, SvelteKit
   nonces/hashes for generated inline code; `style-src` keeps
   `'unsafe-inline'` because components set inline style
