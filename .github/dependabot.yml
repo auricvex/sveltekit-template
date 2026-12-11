@@ -7,6 +7,13 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 10
+    ignore:
+      # TypeScript majors break the toolchain (svelte-check /
+      # typescript-eslint lag behind; the TS 7 bump arrived with red
+      # CI). Take majors deliberately, in their own change, once the
+      # toolchain supports them — not as a drive-by Dependabot PR.
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     schedule:
