@@ -20,16 +20,22 @@ name: Audit
 #   keep the signal visible without training everyone to ignore
 #   a permanently red job over moderate dev-only findings.
 #
-# Current exceptions (revisit by 2027-01-15, sooner if the chain
-# changes): 21 high advisories in node-tar 7.5.24, reachable only
-# via the dev-only chain @sveltejs/adapter-vercel -> @vercel/nft
-# -> @mapbox/node-pre-gyp -> tar@^7.4.0. Every advisory is fixed
-# only in tar 8, which that range excludes, so no installable
-# fix exists today; tar never ships in the built app or the
-# Docker image (production tree is clean). Remove each --ignore
-# as soon as adapter-vercel's chain admits tar 8 — and if the
-# revisit date passes with the exceptions still needed, renew
-# them deliberately in a commit that says why, never silently.
+# Current exceptions: none. The 21 high + 1 moderate node-tar
+# advisories that used to be excepted here (tar 7.5.24 via the
+# dev-only chain @sveltejs/adapter-vercel -> @vercel/nft ->
+# @mapbox/node-pre-gyp -> tar@^7.4.0; every fix only in tar 8,
+# which that range excludes) are now fixed, not excepted: the
+# scoped override in package.json forces @mapbox/node-pre-gyp's
+# tar to ^8.0.2, and `bun audit` is clean with no --ignore
+# flags. The override is safe here because @vercel/nft only
+# loads @mapbox/node-pre-gyp for static-analysis bindings and
+# nothing runs its install-time extraction (tar 8 changed that
+# API, so node-pre-gyp's extract path would break — see
+# AGENTS.md §9 before adding a native dependency that installs
+# through node-pre-gyp). Remove the override as soon as the
+# chain admits tar 8 on its own. Any future exception goes
+# here, named per advisory with a reason and a revisit date,
+# and is renewed deliberately or removed — never silently.
 #
 # Every third-party action is pinned to a full commit SHA (version in
 # the trailing comment); Dependabot keeps the pins current.
@@ -81,26 +87,9 @@ jobs:
       - name: Audit production dependencies (hard gate, all severities)
         run: bun audit --production
 
-      # Hard gate with the named tar exceptions from the header.
-      - name: Audit full tree, high+ (hard gate, named exceptions)
-        run: |
-          bun audit --audit-level=high \
-            --ignore=GHSA-25mm-r35j-6hgm --ignore=GHSA-wpwg-r92p-fjjh --ignore=GHSA-rgjp-p5j7-w36x \
-            --ignore=GHSA-qv2w-fc3h-pm27 --ignore=GHSA-mpg7-vg3p-wc3m --ignore=GHSA-mhqm-9wj8-w7r4 \
-            --ignore=GHSA-jmj2-9c5q-vw73 --ignore=GHSA-hqgx-p3r3-2cfg --ignore=GHSA-gvrf-jx37-rjv5 \
-            --ignore=GHSA-6wwr-g865-f46r --ignore=GHSA-4pf9-5fpx-xmr6 --ignore=GHSA-3wwj-8j6r-q339 \
-            --ignore=GHSA-98v3-7xjr-fg83 --ignore=GHSA-ffhw-4r4q-5cwv --ignore=GHSA-7c32-79xj-j3jp \
-            --ignore=GHSA-72fp-85cc-g945 --ignore=GHSA-xm6h-2993-3ch9 --ignore=GHSA-9hmx-4f52-v64x \
-            --ignore=GHSA-9239-v992-p74f --ignore=GHSA-5qxq-cgm8-6j7r --ignore=GHSA-343g-5v7x-x325
+      - name: Audit full tree, high+ (hard gate, no exceptions)
+        run: bun audit --audit-level=high
 
       - name: Audit full tree, moderate+ (report only — see header)
         continue-on-error: true
-        run: |
-          bun audit --audit-level=moderate \
-            --ignore=GHSA-25mm-r35j-6hgm --ignore=GHSA-wpwg-r92p-fjjh --ignore=GHSA-rgjp-p5j7-w36x \
-            --ignore=GHSA-qv2w-fc3h-pm27 --ignore=GHSA-mpg7-vg3p-wc3m --ignore=GHSA-mhqm-9wj8-w7r4 \
-            --ignore=GHSA-jmj2-9c5q-vw73 --ignore=GHSA-hqgx-p3r3-2cfg --ignore=GHSA-gvrf-jx37-rjv5 \
-            --ignore=GHSA-6wwr-g865-f46r --ignore=GHSA-4pf9-5fpx-xmr6 --ignore=GHSA-3wwj-8j6r-q339 \
-            --ignore=GHSA-98v3-7xjr-fg83 --ignore=GHSA-ffhw-4r4q-5cwv --ignore=GHSA-7c32-79xj-j3jp \
-            --ignore=GHSA-72fp-85cc-g945 --ignore=GHSA-xm6h-2993-3ch9 --ignore=GHSA-9hmx-4f52-v64x \
-            --ignore=GHSA-9239-v992-p74f --ignore=GHSA-5qxq-cgm8-6j7r --ignore=GHSA-343g-5v7x-x325
+        run: bun audit --audit-level=moderate

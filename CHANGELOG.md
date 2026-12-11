@@ -89,6 +89,21 @@ How to use this file:
   checks and non-provider patterns require an organisation plan
   with Secret Protection and stay off on a user-owned repository.
 
+- `bun audit` is clean (was 21 high + 1 moderate, all node-tar
+  7.5.24 via @sveltejs/adapter-vercel → @vercel/nft →
+  @mapbox/node-pre-gyp → `tar@^7.4.0`). A scoped override in
+  `package.json` forces that chain's tar to `^8.0.2`
+  (resolves 8.1.7), and every per-advisory `--ignore`
+  exception is removed from the audit workflow and
+  `just audit`. Caveat, documented in AGENTS.md §9: tar 8 changed
+  the `extract()` API node-pre-gyp's install path uses, so
+  revisit the override before adding a native dependency
+  that installs through @mapbox/node-pre-gyp; remove it once
+  the chain admits tar 8 itself. The nested override makes
+  `bun.lock` `lockfileVersion: 3` (unreadable by Bun 1.3), so
+  `engines.bun` rises to `>=1.4.0`; CI/Docker already pin
+  1.4.5.
+
 ### Changed
 
 - Dependencies updated within their ranges (`bun update`):
@@ -101,11 +116,12 @@ How to use this file:
   6.0.3: 7.0.2 is blocked by the toolchain (see AGENTS.md
   §3), so the major waits for TypeScript 7.1.
 - Weekly audit is now a hard gate on the full tree at high+
-  severity, not report-only, with 21 named per-advisory
-  exceptions for node-tar (dev-only adapter-vercel chain, fix
-  blocked upstream; revisit by 2027-01-15). Production
-  dependencies remain gated at all severities; moderate
-  full-tree findings are reported.
+  severity, not report-only, with no exceptions: the node-tar
+  advisories in the dev-only adapter-vercel chain are fixed by
+  a scoped override forcing tar `^8.0.2` (see Security above),
+  not excepted per advisory. Production dependencies remain
+  gated at all severities; moderate full-tree findings are
+  reported.
 - Release workflow: dispatch is main-only, the gate now includes
   lint, check, and licences, and releases push the container
   image to GHCR. CI's Quality job no longer races Test to save
