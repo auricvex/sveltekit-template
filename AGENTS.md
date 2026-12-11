@@ -119,7 +119,7 @@ intent; the lockfile is the truth.
 | --------------- | --------------------------------------------------- |
 | Framework       | SvelteKit 3 + Svelte 5 (runes), TypeScript strict   |
 | Adapter         | `ADAPTER=vercel` (default, `nodejs22.x`) or `node`  |
-| Package manager | Bun (CI pins 1.4.5; `engines.bun >= 1.3.14`)        |
+| Package manager | Bun (CI pins 1.4.5; `engines.bun >= 1.4.0`)         |
 | Styling         | Tailwind CSS v4 (`@tailwindcss/vite`)               |
 | Components      | shadcn-svelte, style `lyra`, base color `neutral`   |
 | Icons / fonts   | Phosphor; Plus Jakarta Sans + JetBrains Mono        |
@@ -138,9 +138,15 @@ Known traps, learned the hard way:
 - Dependabot must use the `bun` ecosystem; `npm_and_yarn` cannot
   update `bun.lock` and every run fails as misconfigured.
 - TypeScript majors are ignored by Dependabot on purpose:
-  svelte-check and typescript-eslint lag TS majors (the TS 7 bump
-  arrived with red CI). Take majors deliberately, in their own
-  change, once the toolchain supports them.
+  svelte-check and typescript-eslint lag TS majors. Verified
+  2026-12-12 against TypeScript 7.0.2 (then latest): SvelteKit
+  3.5.2 refuses it ("needs TypeScript 7.1 or later", and 7.1
+  was beta/rc only), svelte-check 4.7.9 crashes loading it,
+  and typescript-eslint 8.75 errors "does not support TS 7.0"
+  (support is tracked for TS >= 7.1). The build alone passes,
+  which is not enough. Stay on `^6.0.3`; take the major
+  deliberately, in its own change, once TypeScript 7.1 is
+  stable and svelte-check + typescript-eslint support it.
 
 ## 4. Commands
 
@@ -285,14 +291,26 @@ stay.
   full-tree findings are reported without failing. Exceptions
   are named per advisory (`--ignore=<GHSA>`), never per package,
   each with a reason and a revisit date in the workflow header
-  and here. Current exceptions: 21 high node-tar advisories,
-  reachable only via the dev-only adapter-vercel → @vercel/nft →
-  @mapbox/node-pre-gyp chain (`tar@^7.4.0`; fixes only in tar 8,
-  which the range excludes; tar never ships in the app or image).
-  Revisit by **2027-01-15**: remove each exception as soon as
-  the chain admits tar 8, or renew deliberately in a commit
-  that says why. An expired exception left in place is a policy
-  failure, not a convenience.
+  and here. Current exceptions: **none** — `bun audit` is clean
+  at every tier. The 21 high + 1 moderate node-tar advisories
+  formerly excepted here (dev-only adapter-vercel → @vercel/nft
+  → @mapbox/node-pre-gyp chain, `tar@^7.4.0`, fixes only in
+  tar 8) are fixed by the scoped override in `package.json`
+  forcing `@mapbox/node-pre-gyp`'s tar to `^8.0.2`. That is
+  safe here only because @vercel/nft loads node-pre-gyp for
+  static-analysis bindings and nothing runs its install-time
+  extraction: tar 8 removed the stream-pipe `extract()` API
+  node-pre-gyp uses (`extract needs input or file`), so adding
+  a native dependency that installs prebuilt binaries through
+  @mapbox/node-pre-gyp requires removing or revisiting the
+  override first. Remove the override as soon as the chain
+  admits tar 8 on its own. The nested override stamps
+  `bun.lock` as `lockfileVersion: 3`, which Bun 1.3 cannot
+  read — that is why `engines.bun` is `>=1.4.0` (CI and
+  Docker already pin 1.4.5); a flat override would keep the
+  old floor but force tar 8 on every future dependency, which
+  is the worse trade. An expired exception left in place
+  is a policy failure, not a convenience.
 - Adding a dependency: justify it against §1, check its licence
   passes, and prefer the platform. Removing one is always
   welcome.

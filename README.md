@@ -11,7 +11,7 @@ bring your own backend and identity, the template stays frontend-only.
 - SvelteKit 3 + Svelte 5 (runes mode); adapter selected by
   `ADAPTER` in `vite.config.ts`: `vercel` by default (`nodejs22.x`
   runtime pinned), `node` for the standalone Docker image
-- Bun (pinned 1.4.5 in CI; `engines.bun >= 1.3.14`), TypeScript strict
+- Bun (pinned 1.4.5 in CI; `engines.bun >= 1.4.0`), TypeScript strict
 - Tailwind CSS v4 + shadcn-svelte (style `lyra`, base color `neutral`,
   Phosphor icons), Plus Jakarta Sans + JetBrains Mono
 - Dark mode via mode-watcher, toasts via svelte-sonner
@@ -76,8 +76,9 @@ Test (unit + component, build, e2e), and Docker (release image) —
 with bun and Playwright caches saved by `main` only, every action
 pinned to a commit SHA, and docs-only changes skipped. A weekly
 audit workflow hard-gates `bun audit` on production dependencies
-(all severities) and the full tree at high+, with named,
-expiring exceptions for advisories blocked upstream;
+(all severities) and the full tree at high+ — currently clean
+with no exceptions (a scoped override forces the dev-only
+adapter-vercel chain onto tar 8; see AGENTS.md §9);
 Dependabot groups minor+patch updates weekly. See AGENTS.md §9–10
 for the dependency and CI/CD policy.
 
