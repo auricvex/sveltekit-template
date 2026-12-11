@@ -8,8 +8,9 @@ bring your own backend and identity, the template stays frontend-only.
 
 ## Stack
 
-- SvelteKit 3 + Svelte 5 (runes mode), `@sveltejs/adapter-vercel`
-  (`nodejs22.x` runtime pinned in `vite.config.ts`)
+- SvelteKit 3 + Svelte 5 (runes mode); adapter selected by
+  `ADAPTER` in `vite.config.ts`: `vercel` by default (`nodejs22.x`
+  runtime pinned), `node` for the standalone Docker image
 - Bun (pinned 1.4.5 in CI; `engines.bun >= 1.3.14`), TypeScript strict
 - Tailwind CSS v4 + shadcn-svelte (style `lyra`, base color `neutral`,
   Phosphor icons), Plus Jakarta Sans + JetBrains Mono
@@ -17,9 +18,11 @@ bring your own backend and identity, the template stays frontend-only.
 - Vitest (server unit + browser-component) and Playwright e2e
 - ESLint + Prettier, warnings fatal; lefthook pre-commit hooks
 - `just` as the single task entry point (see the justfile)
-- CI in two parallel jobs (Quality, Test) with main-only caches,
-  SHA-pinned actions, a weekly dependency audit, and a licence
-  allowlist gate over the whole dependency tree
+- Docker: dev compose stack and a non-root release image
+  (`docker/app/`), built in CI and pushed to GHCR on release
+- CI in three parallel jobs (Quality, Test, Docker) with
+  main-only caches, SHA-pinned actions, a weekly dependency
+  audit, and a licence allowlist gate over the whole tree
 
 ## Getting started
 
@@ -57,18 +60,23 @@ just licenses  # dependency licence allowlist (unknown fails)
 just test-unit # vitest run (server + browser-component projects)
 just build     # vite build
 just e2e       # playwright test (builds + previews the app)
-just audit     # bun audit: production gate + full-tree report
+just audit     # bun audit: production + full-tree high+ gates
 just fmt       # prettier --write
 just ci        # the full gate, in CI's job groupings
+just docker-build # release image (adapter-node)
+just docker-run   # run it on :3000 with stub data
+just compose-dev  # dev stack in a container on :5173
 ```
 
 The definition of done is the full gate, green: `just ci`. CI runs
 the same gate on every push to `main` and every pull request, in
-two parallel jobs — Quality (lint, check, licences; no browser)
-and Test (unit + component, build, e2e) — with bun and Playwright
-caches saved by `main` only, every action pinned to a commit SHA,
-and docs-only changes skipped. A weekly audit workflow gates
-production dependencies on `bun audit` and reports the full tree;
+three parallel jobs — Quality (lint, check, licences; no browser),
+Test (unit + component, build, e2e), and Docker (release image) —
+with bun and Playwright caches saved by `main` only, every action
+pinned to a commit SHA, and docs-only changes skipped. A weekly
+audit workflow hard-gates `bun audit` on production dependencies
+(all severities) and the full tree at high+, with named,
+expiring exceptions for advisories blocked upstream;
 Dependabot groups minor+patch updates weekly. See AGENTS.md §9–10
 for the dependency and CI/CD policy.
 
@@ -84,6 +92,8 @@ for the dependency and CI/CD policy.
 | `src/env.ts`                | Environment variable definitions and validation                 |
 | `src/hooks.server.ts`       | Startup config check and baseline security headers              |
 | `tests/`                    | Playwright e2e specs                                            |
+| `src/routes/health/`        | Liveness endpoint for container healthchecks (keep it)          |
+| `docker/app/`               | Dockerfile (dev + release targets) and dev compose stack        |
 
 ## The API boundary
 
@@ -127,7 +137,9 @@ The items slice is deletable in one commit:
    and update `tests/app.e2e.ts` (including the stub-banner test).
 
 Keep `src/lib/server/api/client.ts` and `src/env.ts` — they are the
-boundary your real features build on.
+boundary your real features build on. Keep `src/routes/health/`
+too: the Docker healthcheck probes it, and it is deliberately
+independent of the example feature and the backend.
 
 ## Adding components
 
@@ -150,16 +162,46 @@ for generated inline code; `style-src` keeps `'unsafe-inline'`
 because components set inline style attributes). Loosen directives
 there, deliberately, when the app embeds third-party content.
 
+## Docker
+
+One folder per deployable under `docker/`, mirroring the layout of
+the maintainer's other templates:
+
+```bash
+just compose-dev   # dev server in a container, bind-mounted, :5173
+just docker-run    # release image on :3000, stub data
+```
+
+`docker/app/Dockerfile` has two targets. **dev** is the bun
+toolchain plus dependencies; compose bind-mounts the repository
+and shadows `node_modules`/`.svelte-kit` with named volumes, so
+host and container artifacts never mix. **release** is a
+multi-stage build (dependencies layer → `ADAPTER=node` build →
+non-root Node runtime with only `build/`, `package.json`, and
+production `node_modules`) with a `HEALTHCHECK` probing `/health`.
+Base images are pinned by version tag (bun 1.4.5, node 22), not
+digest, so security updates are a deliberate pin bump.
+
+The release image needs `API_BASE_URL` at runtime — or
+`API_STUB=true` for the example stub — and refuses to start with
+neither. CI builds the image on every code change; releases push
+it to `ghcr.io/<owner>/<repo>:v<version>` and `:latest`. After
+renaming the project, the image name follows the repository
+automatically; the local tags in the justfile recipes and the
+compose project name are yours to update.
+
 ## Releasing
 
 Bump `version` in `package.json`, rename the `Unreleased` section
 in `CHANGELOG.md` to the version, then push a `v<version>` tag or
-dispatch the Release workflow with that version. It verifies the
-version match, runs unit tests and the build, and creates a GitHub
-Release with the changelog section as notes (`dry_run` verifies
-without creating anything). No npm publish and no deployment —
-deploying the app built from this template is your project's own
-pipeline.
+dispatch the Release workflow with that version (dispatch is
+main-only). It verifies the version match, runs the gate (lint,
+check, licences, unit tests, build — e2e already ran in CI on the
+released commit), pushes the release image to GHCR, and creates a
+GitHub Release with the changelog section as notes (`dry_run`
+verifies without pushing or creating anything). No npm publish
+and no deployment — deploying the app built from this template
+is your project's own pipeline.
 
 ## Observability
 

@@ -22,6 +22,16 @@ How to use this file:
 
 ### Added
 
+- Docker integration: `docker/app/Dockerfile` with dev and
+  release targets (multi-stage, non-root Node runtime,
+  `HEALTHCHECK` on the new `/health` liveness endpoint),
+  `docker/app/dev.compose.yml` dev stack, root `.dockerignore`,
+  a Docker CI job with GHA layer caching, and GHCR image push
+  (`:v<version>` + `:latest`) in the release workflow. The
+  adapter is selected by `ADAPTER` (`vercel` default, `node`
+  for the image); `just docker-build` / `docker-run` /
+  `compose-dev` recipes included.
+
 - `justfile` as the single task entry point (`just setup`,
   `just ci`, `just audit`, …), issue and pull-request templates,
   and `.editorconfig` matching the prettier configuration.
@@ -40,7 +50,7 @@ How to use this file:
 - Typed server-side API client with structured errors and an
   env-validated `API_BASE_URL`, plus a deletable example items feature
   (streamed list, validated create form, detail page) that runs on
-  in-repo stub data when no backend is configured.
+  in-repo stub data only when `API_STUB=true` explicitly opts in.
 - Verification gate in CI and locally: Prettier + ESLint, svelte-check,
   Vitest unit and browser-component tests, build, and Playwright e2e.
 - `scripts/rename.sh` to rename the template to a new project, and
@@ -67,6 +77,17 @@ How to use this file:
   with Secret Protection and stay off on a user-owned repository.
 
 ### Changed
+
+- Weekly audit is now a hard gate on the full tree at high+
+  severity, not report-only, with 21 named per-advisory
+  exceptions for node-tar (dev-only adapter-vercel chain, fix
+  blocked upstream; revisit by 2027-01-15). Production
+  dependencies remain gated at all severities; moderate
+  full-tree findings are reported.
+- Release workflow: dispatch is main-only, the gate now includes
+  lint, check, and licences, and releases push the container
+  image to GHCR. CI's Quality job no longer races Test to save
+  the shared bun cache (restore-only; Test saves).
 
 - CI redesigned for speed and quota: two parallel jobs (Quality:
   lint, check, licences, no browser; Test: unit + component,

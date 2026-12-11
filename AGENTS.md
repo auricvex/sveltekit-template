@@ -118,7 +118,7 @@ intent; the lockfile is the truth.
 | Piece           | Choice                                              |
 | --------------- | --------------------------------------------------- |
 | Framework       | SvelteKit 3 + Svelte 5 (runes), TypeScript strict   |
-| Adapter         | `@sveltejs/adapter-vercel`, runtime `nodejs22.x`    |
+| Adapter         | `ADAPTER=vercel` (default, `nodejs22.x`) or `node`  |
 | Package manager | Bun (CI pins 1.4.5; `engines.bun >= 1.3.14`)        |
 | Styling         | Tailwind CSS v4 (`@tailwindcss/vite`)               |
 | Components      | shadcn-svelte, style `lyra`, base color `neutral`   |
@@ -154,10 +154,11 @@ just lint      # prettier --check + eslint, warnings fatal
 just check     # svelte-kit sync + svelte-check, strict
 just licenses  # dependency licence allowlist (unknown fails)
 just test-unit # vitest run (server + browser-component projects)
-just build     # vite build (adapter-vercel output)
+just build     # vite build (ADAPTER selects vercel/node output)
 just e2e       # playwright test (builds + previews the app)
 just test      # test-unit, then e2e
-just audit     # bun audit: production gate + full-tree report
+just audit     # bun audit: production + full-tree high+ gates
+just docker-build # release image; docker-run :3000; compose-dev :5173
 just fmt       # prettier --write
 just fix       # eslint --fix, then formatting last
 just ci        # the full gate, in CI's job groupings
@@ -277,34 +278,52 @@ stay.
   Unknown fails. Adding a licence to the allowlist is a
   deliberate, documented decision in the same commit.
 - **Audit weekly** (`.github/workflows/audit.yml`, `just audit`):
-  production dependencies are a hard gate at every severity;
-  the full tree is reported at high+ without failing, because
-  dev-only advisories are often blocked on an upstream range and
-  a permanently red job trains everyone to ignore it. When a fix
-  becomes installable, take it in a normal change.
+  production dependencies are a hard gate at every severity, and
+  the full tree is a hard gate at high+ — a report-only tier
+  tracks nothing, and the framework lives in devDependencies, so
+  the production set alone is too small to mean safety. Moderate
+  full-tree findings are reported without failing. Exceptions
+  are named per advisory (`--ignore=<GHSA>`), never per package,
+  each with a reason and a revisit date in the workflow header
+  and here. Current exceptions: 21 high node-tar advisories,
+  reachable only via the dev-only adapter-vercel → @vercel/nft →
+  @mapbox/node-pre-gyp chain (`tar@^7.4.0`; fixes only in tar 8,
+  which the range excludes; tar never ships in the app or image).
+  Revisit by **2027-01-15**: remove each exception as soon as
+  the chain admits tar 8, or renew deliberately in a commit
+  that says why. An expired exception left in place is a policy
+  failure, not a convenience.
 - Adding a dependency: justify it against §1, check its licence
   passes, and prefer the platform. Removing one is always
   welcome.
 
 ## 10. CI/CD policy
 
-- **Two parallel jobs, not one serial job and not many tiny
+- **Three parallel jobs, not one serial job and not many tiny
   ones.** GitHub bills per job rounded up to the minute. Quality
-  (lint, check, licences — no browser needed) and Test (unit +
-  component, build, e2e — needs Chromium) run side by side;
-  the gate's wall clock is the slower of the two.
-- **Caches are saved by `main` only.** The bun install cache and
-  Playwright browsers are restored everywhere but saved only on
-  `main`, so PRs cannot evict the shared cache from the quota.
-  Cache keys hash `bun.lock`; a lockfile change is a new cache.
+  (lint, check, licences — no browser needed), Test (unit +
+  component, build, e2e — needs Chromium), and Docker (release
+  image build, GHA layer cache `scope=app`) run side by side;
+  the gate's wall clock is the slowest of the three.
+- **Caches are saved by `main` only, by one job each.** The bun
+  install cache and Playwright browsers are restored everywhere
+  but saved only on `main`, so PRs cannot evict the shared cache
+  from the quota — and only Test saves the bun cache: Quality is
+  restore-only, because two jobs racing to save one key is a
+  coin flip over whose cache survives. Cache keys hash
+  `bun.lock`; a lockfile change is a new cache.
 - **Every third-party action is pinned to a full commit SHA**
   (version in the trailing comment), and the repository requires
   SHA pinning. Dependabot keeps pins current. A tag can be moved
   under you; a SHA cannot. Never add a workflow step with a
   floating tag.
 - Workflow permissions are read-only (`contents: read`) except
-  `release.yml`, which needs `contents: write` to create the
-  release — and nothing else in the repository writes.
+  `release.yml`, which needs `contents: write` (release) and
+  `packages: write` (GHCR image) — and nothing else in the
+  repository writes. `allowed_actions` is deliberately left
+  unrestricted: SHA pinning is already enforced repository-wide,
+  and an allowlist risks breaking setup actions for no added
+  guarantee.
 - Docs-only changes skip CI via `paths-ignore` (`*.md`,
   `LICENSE*`, issue/PR templates). If a change touches code and
   docs, CI runs; that is the safe direction to err.
@@ -338,13 +357,25 @@ stay.
 - **Release:** bump `version` in `package.json`, rename the
   `Unreleased` section to `## [<version>] - <date>` and start a
   fresh one, then push a `v<version>` tag or dispatch
-  `release.yml` with the version. The workflow verifies the
-  version match, runs unit tests and the build, extracts the
-  changelog section as release notes, and creates the GitHub
-  Release. `dry_run` verifies everything and creates nothing.
-  No npm publish, no container, no deployment: this is an app
-  template, and deploying the app built from it is the consuming
-  project's own pipeline.
+  `release.yml` with the version (dispatch is main-only; the
+  workflow fails otherwise). The workflow verifies the version
+  match, runs lint/check/licences/unit/build (e2e stays CI's
+  job — it already ran on the released commit), pushes the
+  release image to GHCR (`:v<version>` + `:latest`, reusing
+  CI's layer-cache scope), extracts the changelog section as
+  release notes, and creates the GitHub Release. `dry_run`
+  verifies everything and pushes/creates nothing. No npm
+  publish, no deployment: this is an app template, and
+  deploying the app built from it is the consuming project's
+  own pipeline.
+- **Docker** (`docker/app/`, one folder per deployable): dev
+  target + compose for local development (bind mount, named
+  volumes shadowing `node_modules`/`.svelte-kit`, stub data),
+  release target is the production image — multi-stage,
+  `ADAPTER=node`, non-root, `HEALTHCHECK` on `/health`. Base
+  images are pinned by version tag (bun 1.4.5, node 22), not
+  digest. `/health` is liveness only and survives example-slice
+  deletion; never make it depend on the backend.
 - **Docs are part of the change.** README describes the template
   to its next user; CONTRIBUTING describes the workflow;
   this file describes the rules. A change that makes any of
