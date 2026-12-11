@@ -28,7 +28,7 @@
 		<h1 class="text-2xl font-semibold">Items</h1>
 		<p class="mt-1 text-sm text-muted-foreground">
 			The example feature: a streamed list, a validated create form, and a detail page, all behind
-			the typed API client. With API_BASE_URL unset it runs on in-repo stub data.
+			the typed API client.
 		</p>
 	</div>
 
@@ -88,12 +88,10 @@
 		</div>
 	{:then items}
 		<ItemTable {items} />
-	{:catch error}
+	{:catch}
 		<Alert.Root variant="destructive">
 			<Alert.Title>Could not load items</Alert.Title>
-			<Alert.Description>
-				{error instanceof Error ? error.message : 'The items API could not be reached.'}
-			</Alert.Description>
+			<Alert.Description>The items API could not be reached. Please try again.</Alert.Description>
 		</Alert.Root>
 	{/await}
 </div>

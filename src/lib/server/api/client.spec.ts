@@ -28,17 +28,29 @@ describe('createApiClient', () => {
 		expect(init?.body).toBe(JSON.stringify({ name: 'Alpha' }));
 	});
 
-	it('maps an HTTP error body to a structured ApiError', async () => {
-		const fetchFn = vi.fn(async () => jsonResponse({ error: { message: 'Item not found.' } }, 404));
-		const client = createApiClient({ baseUrl: 'https://api.example.com', fetchFn });
-		const failure = await client.get('/items/nope').catch((cause: unknown) => cause);
-		expect(failure).toBeInstanceOf(ApiError);
-		expect((failure as ApiError).code).toBe('http');
-		expect((failure as ApiError).status).toBe(404);
-		expect((failure as ApiError).message).toBe('Item not found.');
+	it('keeps backend error text internal: generic message, detail for logs', async () => {
+		const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const fetchFn = vi.fn(async () =>
+				jsonResponse({ error: { message: 'Item not found.' } }, 404)
+			);
+			const client = createApiClient({ baseUrl: 'https://api.example.com', fetchFn });
+			const failure = await client.get('/items/nope').catch((cause: unknown) => cause);
+			expect(failure).toBeInstanceOf(ApiError);
+			expect((failure as ApiError).code).toBe('http');
+			expect((failure as ApiError).status).toBe(404);
+			// The user-facing message must not reflect what the backend said.
+			expect((failure as ApiError).message).toBe('The backend API request failed.');
+			expect((failure as ApiError).message).not.toContain('Item not found');
+			expect((failure as ApiError).detail).toBe('Item not found.');
+			expect(log).toHaveBeenCalledWith(expect.stringContaining('Item not found.'));
+		} finally {
+			log.mockRestore();
+		}
 	});
 
 	it('maps a timeout to code timeout', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
 		const timeout = new Error('timed out');
 		timeout.name = 'TimeoutError';
 		const fetchFn = vi.fn(async () => {
@@ -50,6 +62,7 @@ describe('createApiClient', () => {
 	});
 
 	it('maps a network failure to code network', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
 		const fetchFn = vi.fn(async () => {
 			throw new TypeError('fetch failed');
 		});
@@ -59,6 +72,7 @@ describe('createApiClient', () => {
 	});
 
 	it('rejects a non-JSON success response as invalid_response', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
 		const fetchFn = vi.fn(async () => new Response('<html>nope</html>', { status: 200 }));
 		const client = createApiClient({ baseUrl: 'https://api.example.com', fetchFn });
 		const failure = await client.get('/items').catch((cause: unknown) => cause);

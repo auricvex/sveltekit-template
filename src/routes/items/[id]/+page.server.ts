@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { ApiError, itemsService } from '#lib/server/api/index.js';
+import { ApiError, itemsService, logApiFailure } from '#lib/server/api/index.js';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params }) => {
@@ -9,7 +9,7 @@ export const load: PageServerLoad = async ({ params }) => {
 		if (cause instanceof ApiError && cause.status === 404) {
 			error(404, 'Item not found.');
 		}
-		const message = cause instanceof ApiError ? cause.message : 'The item could not be loaded.';
-		error(502, message);
+		logApiFailure('Loading an item failed', cause);
+		error(502, 'The item could not be loaded. Please try again.');
 	}
 };

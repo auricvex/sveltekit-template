@@ -1,8 +1,9 @@
 import type { CreateItemInput, Item } from '#lib/items/types.js';
 
 /**
- * In-repo stub data for the example slice, used when API_BASE_URL is
- * unset so the template runs out of the box with no backend. State is
+ * In-repo stub data for the example slice, served only in explicit
+ * stub mode (API_STUB=true, or unconfigured outside production).
+ * State is
  * per-process and resets on restart — it is a demo stand-in, not a
  * database. Delete with the rest of the example slice.
  */

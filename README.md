@@ -23,10 +23,18 @@ Use this template on GitHub (**Use this template → Create a new
 repository**), clone your new repo, then rename and verify:
 
 ```bash
-scripts/rename.sh my-dashboard
+scripts/rename.sh my-dashboard            # add your GitHub owner as a
+                                          # second argument if it differs:
+                                          # scripts/rename.sh my-dashboard my-github-user
 bun install
 bun run dev
 ```
+
+The rename script derives the current name from `package.json`, so
+it can be re-run later. It does not rewrite identity: the `author`
+field in `package.json` and the commit-author rule in `AGENTS.md`
+name the template author — edit those to your own name and email if
+you are not them.
 
 Clear the seeded entries under `Unreleased` in `CHANGELOG.md` — they
 describe the template, not your project.
@@ -58,6 +66,7 @@ CI runs the same gate on every push to `main` and every pull request.
 | `src/lib/server/api/`       | Typed API client + services — the backend boundary              |
 | `src/lib/items/`            | Example-slice types, logic, and table component                 |
 | `src/env.ts`                | Environment variable definitions and validation                 |
+| `src/hooks.server.ts`       | Startup config check and baseline security headers              |
 | `tests/`                    | Playwright e2e specs                                            |
 
 ## The API boundary
@@ -66,10 +75,21 @@ Pages never call `fetch` directly. A service in `src/lib/server/api/`
 owns its endpoints and validates what the backend returns; the shared
 client owns the base URL, timeout, and structured `ApiError` shape.
 Set `API_BASE_URL` (see `.env.example`) to point at a real backend —
-it is read server-side only and validated at startup in `src/env.ts`.
+it is read server-side only and validated at startup in `src/env.ts`
+(https required in production except localhost; credentials in the
+URL are rejected; error messages never echo the value).
 
-With `API_BASE_URL` unset, the example feature serves in-repo stub
-data, so the template runs out of the box with no backend at all.
+Stub data is explicit opt-in, never a silent fallback. Set
+`API_STUB=true` to serve the in-repo example data; the UI banners
+stub mode whenever it is active. In development, configuring
+neither defaults to stub mode with a loud server warning, so the
+template runs out of the box. In production, configuring neither
+fails startup — a real deployment must choose a backend or
+explicitly opt in to the stub. Configuring both is an error.
+
+Backend error text is never reflected to users: `ApiError` messages
+are generic, and the backend's own message is kept in
+`ApiError.detail` and logged server-side only.
 
 ## Removing the example feature
 
@@ -81,8 +101,14 @@ The items slice is deletable in one commit:
 2. Remove the items service from `src/lib/server/api/index.ts` and the
    Items entry from `src/lib/components/shell/nav.ts` (plus its icon in
    `app-sidebar.svelte` and the items crumbs in `top-bar.svelte`).
-3. Replace the overview page's items summary with your own content,
-   and update `tests/app.e2e.ts`.
+3. Remove the stub machinery if your app has a real backend from day
+   one: `API_STUB` from `src/env.ts` and `.env.example`, the stub
+   branch of `resolveApiMode` in `src/lib/server/api/config.ts`, and
+   the stub banner in `src/routes/+layout.svelte` (with
+   `src/routes/+layout.server.ts` if nothing else needs it). Keep the
+   production fail-fast: an unconfigured backend should not boot.
+4. Replace the overview page's items summary with your own content,
+   and update `tests/app.e2e.ts` (including the stub-banner test).
 
 Keep `src/lib/server/api/client.ts` and `src/env.ts` — they are the
 boundary your real features build on.
@@ -97,6 +123,16 @@ One known trap: the shadcn registry pins `tailwind-variants` to
 `^3.3.0` and silently downgrades the `^4.1.0` this template uses.
 After any CLI run, check `package.json`, restore `^4.1.0`, reinstall,
 and re-run the gate instead of accepting the registry pin.
+
+## Security headers
+
+Every response carries baseline headers from `src/hooks.server.ts`
+(`X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`,
+`Permissions-Policy`), and SvelteKit emits a Content-Security-Policy
+configured in `vite.config.ts` (`default-src 'self'`, nonces/hashes
+for generated inline code; `style-src` keeps `'unsafe-inline'`
+because components set inline style attributes). Loosen directives
+there, deliberately, when the app embeds third-party content.
 
 ## Observability
 

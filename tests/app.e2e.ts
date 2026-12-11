@@ -45,3 +45,14 @@ test('the theme toggle switches to dark mode', async ({ page }) => {
 		.poll(async () => html.evaluate((element) => element.classList.contains('dark')))
 		.toBe(!wasDark);
 });
+
+test('stub mode is bannered and security headers are set', async ({ page }) => {
+	const response = await page.goto('/');
+	await expect(page.getByText(/Stub data mode/)).toBeVisible();
+	const headers = response?.headers() ?? {};
+	expect(headers['x-content-type-options']).toBe('nosniff');
+	expect(headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
+	expect(headers['x-frame-options']).toBe('DENY');
+	expect(headers['permissions-policy']).toContain('camera=()');
+	expect(headers['content-security-policy']).toContain("default-src 'self'");
+});

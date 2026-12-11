@@ -23,6 +23,16 @@ where possible; the rest is enforced by review.
 - No database and no auth in this template, by decision. The backend
   boundary is the typed client in `src/lib/server/api/`; pages never
   call `fetch` directly.
+- Stub data is explicit opt-in (`API_STUB=true`), bannered in the UI,
+  and production refuses to start with neither `API_BASE_URL` nor
+  `API_STUB=true`. Never reintroduce a silent stub fallback. Mode
+  resolution lives in `src/lib/server/api/config.ts` (pure, tested);
+  `src/hooks.server.ts` resolves it at startup and sets the baseline
+  security headers. The CSP is configured in `vite.config.ts`;
+  loosen directives there deliberately, never by dropping the policy.
+- Backend error text never reaches users. `ApiError` messages are
+  generic; backend detail stays in `ApiError.detail` and server-side
+  logs. Env validation errors never echo configured values.
 
 ## Commands
 
@@ -55,10 +65,18 @@ bun run format     # prettier --write
   lefthook commit-msg hook).
 - Every commit is authored as Ade M Ramdani <auricvex@gmail.com>,
   never as an AI agent. Verify `git log` author before pushing.
+  (Template users who are not the author: change this rule and the
+  `author` field in `package.json` to your own identity.)
 - No secrets in files, logs, or chat. No `.env` files committed
   (`.gitignore` covers `.env*` except `.env.example` / `.env.test`).
 - No `any`, no non-null assertions, no empty catches, no `console.log`
   in `src`. ESLint enforces these; fix the code, never disable a rule
-  to make an error go away.
+  to make an error go away. The one scoped exception is upstream
+  shadcn-svelte's `any` in the `WithoutChild`/`WithoutChildren`
+  aliases in `src/lib/utils.ts`, disabled per-line there; any new
+  `eslint-disable` needs the same kind of named justification.
+- `console.warn`/`console.error` are for server-side operational
+  logging only (stub-mode warning, API failures with backend
+  detail). Never log secrets, credentials, or env values.
 - Every user-facing change adds a `CHANGELOG.md` entry under
   `Unreleased` in the same commit.

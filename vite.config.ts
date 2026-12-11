@@ -17,7 +17,30 @@ export default defineConfig({
 			// Kit 3 no longer reads svelte.config.js at all: all Kit
 			// configuration lives in this sveltekit() call. The runtime is
 			// pinned so the build does not depend on the local Node version.
-			adapter: adapter({ runtime: 'nodejs22.x' })
+			adapter: adapter({ runtime: 'nodejs22.x' }),
+
+			// Content-Security-Policy. SvelteKit adds nonces (dynamic
+			// pages) or hashes (prerendered) for the inline scripts and
+			// styles it generates, e.g. the theme-mode bootstrap.
+			// 'unsafe-inline' stays in style-src: components set inline
+			// style attributes (sidebar width, toasts), which CSP treats
+			// as inline styles. Loosen directives here, deliberately,
+			// when the app embeds third-party content.
+			csp: {
+				mode: 'auto',
+				directives: {
+					'default-src': ['self'],
+					'script-src': ['self'],
+					'style-src': ['self', 'unsafe-inline'],
+					'img-src': ['self', 'data:'],
+					'font-src': ['self'],
+					'connect-src': ['self'],
+					'object-src': ['none'],
+					'base-uri': ['self'],
+					'form-action': ['self'],
+					'frame-ancestors': ['none']
+				}
+			}
 		})
 	],
 	test: {

@@ -7,7 +7,7 @@
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 	import type { LayoutProps } from './$types';
 
-	let { children }: LayoutProps = $props();
+	let { data, children }: LayoutProps = $props();
 
 	// Browser-chrome colors matching the neutral background tokens;
 	// ModeWatcher rewrites the meta to the resolved mode.
@@ -25,6 +25,15 @@
 	<AppSidebar />
 	<Sidebar.Inset class="min-w-0 bg-background">
 		<TopBar />
+		{#if data.apiMode === 'stub'}
+			<div
+				role="status"
+				class="border-b border-yellow-600/30 bg-yellow-500/15 px-4 py-2 text-sm text-yellow-900 md:px-6 dark:text-yellow-200"
+			>
+				Stub data mode: no backend is configured, so example data is served in-repo. Set
+				<code class="font-mono text-xs">API_BASE_URL</code> to use a real API.
+			</div>
+		{/if}
 		<main class="mx-auto w-full max-w-6xl flex-1 p-4 md:p-6">
 			{@render children()}
 		</main>

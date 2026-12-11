@@ -1,6 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { hasErrors, validateItemInput, type ItemInputErrors } from '#lib/items/logic.js';
-import { ApiError, itemsService } from '#lib/server/api/index.js';
+import { itemsService, logApiFailure } from '#lib/server/api/index.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async () => {
@@ -28,11 +28,11 @@ export const actions: Actions = {
 				createdName: created.name
 			};
 		} catch (cause) {
-			const message = cause instanceof ApiError ? cause.message : 'The item could not be created.';
+			logApiFailure('Creating an item failed', cause);
 			return fail(502, {
 				errors: {} as ItemInputErrors,
 				values: input,
-				createError: message,
+				createError: 'The item could not be created. Please try again.',
 				createdName: null
 			});
 		}

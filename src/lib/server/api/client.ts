@@ -1,8 +1,13 @@
 /**
  * Typed JSON API client — the boundary between this app and its backend.
  * Pages never call fetch directly; they go through a service built on
- * this client (see items.ts), so base URL, timeouts, and error shape
- * live in exactly one place.
+ * this client, so base URL, timeouts, and error shape live in exactly
+ * one place.
+ *
+ * Error messages on ApiError are generic and safe to show users.
+ * Anything the backend itself said is kept in ApiError.detail and
+ * logged server-side; it is never reflected to the browser, where it
+ * could leak internals or carry attacker-controlled text.
  */
 
 export type ApiErrorCode = 'http' | 'network' | 'timeout' | 'invalid_response';
@@ -12,12 +17,18 @@ export class ApiError extends Error {
 	readonly code: ApiErrorCode;
 	/** HTTP status, present when code is 'http'. */
 	readonly status: number | undefined;
+	/**
+	 * Backend-provided error detail, for server-side logs only.
+	 * Never render this to users.
+	 */
+	readonly detail: string | undefined;
 
-	constructor(code: ApiErrorCode, message: string, status?: number) {
+	constructor(code: ApiErrorCode, message: string, status?: number, detail?: string) {
 		super(message);
 		this.name = 'ApiError';
 		this.code = code;
 		this.status = status;
+		this.detail = detail;
 	}
 }
 
@@ -34,7 +45,8 @@ export interface ApiClient {
 	post<T>(path: string, body: unknown): Promise<T>;
 }
 
-function errorMessageFrom(body: unknown, fallback: string): string {
+/** Extract the backend's own error text, for logs only. */
+function backendDetailFrom(body: unknown): string | undefined {
 	if (typeof body === 'object' && body !== null) {
 		const record = body as Record<string, unknown>;
 		const nested = record.error;
@@ -44,7 +56,7 @@ function errorMessageFrom(body: unknown, fallback: string): string {
 		}
 		if (typeof record.message === 'string' && record.message !== '') return record.message;
 	}
-	return fallback;
+	return undefined;
 }
 
 export function createApiClient(options: ApiClientOptions): ApiClient {
@@ -66,9 +78,11 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
 			});
 		} catch (cause) {
 			if (cause instanceof Error && cause.name === 'TimeoutError') {
-				throw new ApiError('timeout', `Request to ${path} timed out after ${timeoutMs}ms.`);
+				console.error(`Backend API request timed out: ${method} ${path} after ${timeoutMs}ms.`);
+				throw new ApiError('timeout', 'The backend API request timed out.');
 			}
-			throw new ApiError('network', `Request to ${path} failed before a response arrived.`);
+			console.error(`Backend API request failed before a response arrived: ${method} ${path}.`);
+			throw new ApiError('network', 'The backend API could not be reached.');
 		}
 
 		if (response.status === 204) return undefined as T;
@@ -78,25 +92,24 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
 			parsed = await response.json();
 		} catch {
 			if (response.ok) {
+				console.error(`Backend API returned non-JSON: ${method} ${path} (${response.status}).`);
 				throw new ApiError(
 					'invalid_response',
-					`Response from ${path} was not valid JSON.`,
+					'The backend API returned an unexpected response.',
 					response.status
 				);
 			}
-			throw new ApiError(
-				'http',
-				`Request to ${path} failed (${response.status}).`,
-				response.status
-			);
+			console.error(`Backend API request failed: ${method} ${path} (${response.status}).`);
+			throw new ApiError('http', 'The backend API request failed.', response.status);
 		}
 
 		if (!response.ok) {
-			throw new ApiError(
-				'http',
-				errorMessageFrom(parsed, `Request to ${path} failed (${response.status}).`),
-				response.status
+			const detail = backendDetailFrom(parsed);
+			console.error(
+				`Backend API request failed: ${method} ${path} (${response.status}).` +
+					(detail ? ` Backend said: ${detail}` : '')
 			);
+			throw new ApiError('http', 'The backend API request failed.', response.status, detail);
 		}
 		return parsed as T;
 	}
