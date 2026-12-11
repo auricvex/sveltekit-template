@@ -1,0 +1,36 @@
+<script lang="ts">
+	import './layout.css';
+	import { ModeWatcher, userPrefersMode } from 'mode-watcher';
+	import { Toaster } from 'svelte-sonner';
+	import AppSidebar from '#lib/components/shell/app-sidebar.svelte';
+	import TopBar from '#lib/components/shell/top-bar.svelte';
+	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
+	import type { LayoutProps } from './$types';
+
+	let { children }: LayoutProps = $props();
+
+	// Browser-chrome colors matching the neutral background tokens;
+	// ModeWatcher rewrites the meta to the resolved mode.
+	const themeColors = { light: '#ffffff', dark: '#0a0a0a' };
+</script>
+
+<svelte:head>
+	<title>sveltekit-template</title>
+	<meta name="description" content="An opinionated SvelteKit dashboard template." />
+</svelte:head>
+
+<ModeWatcher {themeColors} />
+
+<Sidebar.Provider style="--sidebar-width: 16rem; --sidebar-width-icon: 3.5rem">
+	<AppSidebar />
+	<Sidebar.Inset class="min-w-0 bg-background">
+		<TopBar />
+		<main class="mx-auto w-full max-w-6xl flex-1 p-4 md:p-6">
+			{@render children()}
+		</main>
+	</Sidebar.Inset>
+</Sidebar.Provider>
+
+<!-- Toasts follow the stored preference, not only the OS, so an explicit
+     light/dark choice reaches them too. -->
+<Toaster position="bottom-right" theme={userPrefersMode.current} />
