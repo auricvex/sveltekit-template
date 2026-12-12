@@ -184,6 +184,11 @@ How to use this file:
 
 ### Fixed
 
+- Release workflow ancestry guard compares via the GitHub API
+  instead of `git fetch`: with `persist-credentials: false`, git
+  has no credentials and fetching fails on private repositories
+  created from this template.
+
 - Vercel deploy hardening from review: the CLI token is read
   from the `VERCEL_TOKEN` environment variable instead of
   `--token` arguments (visible in process lists and echoed

@@ -78,12 +78,21 @@ jobs:
       # through main's gate.
       - name: Require tagged commit to be contained in main
         if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          git fetch --no-tags origin main
-          if ! git merge-base --is-ancestor HEAD origin/main; then
-            echo "::error::Tagged commit $(git rev-parse HEAD) is not contained in origin/main. Merge to main first, then tag the main commit."
-            exit 1
-          fi
+          # Compare via the API, not git fetch: checkout runs with
+          # persist-credentials: false, so git has no credentials
+          # and fetching a private repo fails. "behind"/"identical"
+          # means HEAD is contained in main.
+          STATUS="$(gh api "repos/${{ github.repository }}/compare/main...$(git rev-parse HEAD)" --jq .status)"
+          case "$STATUS" in
+            behind|identical) ;;
+            *)
+              echo "::error::Tagged commit $(git rev-parse HEAD) is not contained in origin/main. Merge to main first, then tag the main commit."
+              exit 1
+              ;;
+          esac
 
       - name: Install bun (pinned — local and CI must match)
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
