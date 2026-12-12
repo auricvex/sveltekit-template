@@ -188,6 +188,8 @@ How to use this file:
   instead of `git fetch`: with `persist-credentials: false`, git
   has no credentials and fetching fails on private repositories
   created from this template.
+- Extracted release notes are written outside the workspace so
+  the prettier lint step no longer checks the generated file.
 
 - Vercel deploy hardening from review: the CLI token is read
   from the `VERCEL_TOKEN` environment variable instead of

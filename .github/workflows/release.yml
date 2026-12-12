@@ -140,10 +140,10 @@ jobs:
             $0 ~ "^## \\[" ver "\\]" { found = 1; next }
             found && /^## \[/ { exit }
             found { print }
-          ' CHANGELOG.md > release-notes.md
-          if grep -q '[^[:space:]]' release-notes.md; then
+          ' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
+          if grep -q '[^[:space:]]' "$RUNNER_TEMP/release-notes.md"; then
             echo "Release notes: CHANGELOG.md section for $RELEASE_VERSION"
-            cat release-notes.md
+            cat "$RUNNER_TEMP/release-notes.md"
           else
             echo "::error::CHANGELOG.md has no non-empty [$RELEASE_VERSION] section. Rename the Unreleased section to [$RELEASE_VERSION] before releasing."
             exit 1
@@ -237,7 +237,7 @@ jobs:
         with:
           tag_name: ${{ steps.release-version.outputs.tag }}
           name: ${{ steps.release-version.outputs.tag }}
-          body_path: release-notes.md
+          body_path: ${{ runner.temp }}/release-notes.md
           generate_release_notes: true
 
   # Tag = release = deploy: after the GitHub Release and GHCR
